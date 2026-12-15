@@ -1,0 +1,8 @@
+<resources>
+  <style name="QuickTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+    <item name="android:windowBackground">#102538</item>
+    <item name="android:windowSplashScreenBackground">#102538</item>
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:colorAccent">#7DE4C1</item>
+  </style>
+</resources>

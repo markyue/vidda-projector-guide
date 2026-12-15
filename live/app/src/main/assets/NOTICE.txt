@@ -1,0 +1,20 @@
+C3S Live
+Copyright (c) 2026 C3S Guide contributors. MIT License.
+
+The player uses the Media3 ExoPlayer and HLS libraries (1.4.1), AndroidX Core
+and related AndroidX components from the Android Open Source Project.
+It also uses Google Guava / failureaccess and the Kotlin standard library,
+Kotlin coroutines and JetBrains annotations. The compiled application may
+contain optimized portions of these dependencies under the Apache License,
+Version 2.0. See Apache-2.0.txt in the same directory for the license.
+
+AndroidX and Media3, The Android Open Source Project
+https://github.com/androidx/media
+https://developer.android.com/jetpack/androidx
+Guava, Google LLC
+https://github.com/google/guava
+Kotlin and coroutines, JetBrains s.r.o. and contributors
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+
+No streams, EPG, remote directory, logos or content rights are included.

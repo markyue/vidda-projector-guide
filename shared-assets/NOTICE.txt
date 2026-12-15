@@ -1,0 +1,21 @@
+离线天气城市表
+
+城市和地区名称、部分参考点取自 Wikidata 结构化数据（CC0 1.0）。
+https://www.wikidata.org/wiki/Wikidata:Licensing
+https://creativecommons.org/publicdomain/zero/1.0/
+
+部分城市中心和行政驻地参考点取自 GeoNames 的 cities1000 数据集，按 CC BY 4.0 许可使用。
+https://www.geonames.org/
+https://download.geonames.org/export/dump/readme.txt
+https://creativecommons.org/licenses/by/4.0/
+
+本表对公开数据做了筛选、中文简称整理、分组、排序和坐标取整。经纬度保留一位小数，只用于天气预报。相邻城市可能共用预报网格。数据按原样提供，来源方未对本软件作出推荐或担保。
+
+天气数据由 Open-Meteo 提供，按 CC BY 4.0 许可使用。应用将天气代码译成中文，温度取整，并选取三天预报。此版本供个人非商业使用。
+https://open-meteo.com/
+https://open-meteo.com/en/terms
+https://creativecommons.org/licenses/by/4.0/
+
+选择按网络估算时，IPWhois 使用公网出口来估算城市。选择固定城市时跳过此步骤。查询服务提供商可见请求的出口 IP。
+https://ipwhois.io/documentation
+https://ipwhois.io/terms

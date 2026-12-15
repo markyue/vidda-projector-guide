@@ -1,28 +1,95 @@
-# 同款设备的操作指引
+# 在另一台 Vidda C3S 上部署
 
-收到“照着做”的请求，先确认用户希望处理哪一部分。检查可以独立进行。设备改动只在用户授权的范围内执行。这里没有可安装的软件。
+本文件给收到仓库链接的智能体使用。目标是让用户用遥控器稳定回到同一桌面，能打开原有视频应用，按需启用天气和开屏助手，按自己的授权清单看直播。设备配置和凭据由该用户自己持有。
 
-## 先确定能否操作
+**版本 v1.0.0** · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
 
-1. 读 [系统检查](docs/Optimize.md)。确认只有一个明确指定的 ADB 目标，核对硬件、Android 版本、当前用户和可用的原厂主屏。未经确认的设备、用户或固件只做检查。
-2. 当前有播放、系统升级、用户切换或无法判断状态时，保留现场。不要用强停、重启、全局按键或覆盖安装来探测是否空闲。
-3. 用本机私有记录保留原主屏组件、每个候选包的版本及启用值、改动顺序和回退命令。不要将这些记录、安装清单、录屏或直播目录放进工作树、工单或外部模型提示词。未确认回退路径前不写入。
-4. 将候选标成“保留”“可以试停”“证据不足”。依据应包含实际运行、功能依赖和用户需求。声明了广播、包名像广告、内存暂时较低，都不足以单独支持停用。
+## 1. 取得工具与检查目标
 
-## 按任务选择路径
+- 取得 [v1.0.0 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.0.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
+- 确认用户拥有或管理设备，操作在当前授权范围内。只使用用户指定的目标。通过网络调试时，按本机屏幕显示的配对端口和调试端口操作，由机主核对指纹。禁止扫描局域网、猜 IP、自动接受配对、复制别人的调试密钥。
+- 让机主选择空闲时段，确认没有正在播放、升级、切换用户或正在进行的安装。先确认原厂主屏可用。设备端提示、无障碍或受限设置由本人判断和确认。
+- 命令示例使用 POSIX shell。Windows 使用 `py -3`，将变量换成本机参数。`TARGET` 是这次已授权连接的精确序列号。`PRIVATE` 是仓库外、不会同步到云端的本机私有目录，每轮使用新文件名。不要发送真实终端输出。
 
-| 诉求 | 可以直接做 | 需要独立准备 |
-| --- | --- | --- |
-| 系统精简 | 记录基线，检查进程，逐项试停与恢复 | 设备端授权、空闲时段和原始状态记录 |
-| 主屏、天气、开屏与退出 | 比较主页与返回路径，检查焦点和误触 | [桌面实现](docs/Launcher.md)对应的可信客户端或自行开发的实现 |
-| 直播体验 | 按[测试口径](docs/Results.md)做对照，区分换台与节目延迟 | [播放器实现](docs/Live.md)、可用的播放器统计及有权使用的信号 |
+```sh
+umask 077
+TARGET='REPLACE_WITH_ONE_AUTHORIZED_ADB_TARGET'
+PRIVATE="$HOME/.local/state/c3s-guide/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$PRIVATE"
+STATE="$PRIVATE/install.json"
+python3 tools/deploy.py -s "$TARGET" inspect
+python3 tools/vidda_lite.py -s "$TARGET" inspect
+```
 
-禁止按文中的名称猜下载地址、替用户选择来路不明的 APK，或把同名应用当作通过测试的版本。不要改签原厂应用，不动系统分区、DRM、温控或升级机制。无障碍由本人了解权限后决定。
+安装工具核对 `Hisense / VL7R-S / VIDAA_TV / Android 14 / SDK 34 / 用户 0`。不匹配就停止设备写入，只报告兼容性。安装应用和停用系统包分开处理。后者还要严格匹配系统软件、增量版本及目标包身份。不要把设备标识、旧主屏、位置、清单、账号或原始日志放入仓库、群聊和 Issue。
 
-## 变更、验证与交付
+## 2. 校验并安装三个应用
 
-一次改变一项。按主页、应用内返回与确认退出分别测试，检查播放、遥控器、唤醒、网络与投屏。出现新故障先恢复刚改的一项并复测。若无法重新进入可用桌面或 Android 拒绝操作，停止扩大改动。需要重启验证时留出可回退的维护窗口。
+```sh
+python3 tools/deploy.py fetch
+python3 tools/deploy.py -s "$TARGET" install
+```
 
-交付一张对照表。每行记录一个场景的版本、样本量、改前与改后、异常、回退结果及尚未验证的项目。区分真机、模拟故障和离线测试。没有出现广告不能计为跳过成功，发出按键不能计为已退出，收到视频首帧不能计为画面与声音已经同步。
+`fetch` 只下载固定发行版并按仓库中的 [manifest.json](release/1.0.0/manifest.json) 校验 SHA-256。预演会列出 `KEEP` 和 `INSTALL`。出现冲突、未知原主屏或任何非零退出码就停在当前步骤。不要以卸载旧应用、强行覆盖或降级绕过失败。
 
-最后确认使用者可打开原有播放入口、主屏可达、调试连接已按需关闭。需要保留的原始恢复记录交给设备主人私下保存。
+已获安装授权且预演通过后运行以下命令，每条成功后再运行下一条。
+
+```sh
+python3 tools/deploy.py -s "$TARGET" install --state "$STATE" --apply
+python3 tools/deploy.py -s "$TARGET" preview --state "$STATE" --apply
+```
+
+脚本记录原主屏和本次新增包，按天气、直播、桌面顺序安装并复查设备上的 APK 摘要。试开不会设置默认桌面。用遥控器移动焦点、上下翻页、进入系统设置再返回，实际点开一个已安装的视频应用，确认能出画、有声音、能返回。回到轻桌面前台再继续，必要时重新执行 `preview`。没有遥控器或真机观察时，明确写“未验证”。
+
+## 3. 切换主页并按需启用功能
+
+已获切换主屏授权且试开通过后再运行。厂商不允许修改时保留原主屏，尝试系统提供的默认应用界面。原厂桌面始终保留启用。
+
+```sh
+python3 tools/deploy.py -s "$TARGET" home --state "$STATE" --apply
+python3 tools/deploy.py -s "$TARGET" verify --state "$STATE"
+```
+
+1. 主屏键、应用内退出和系统返回各试至少两次。观察是否回到同一桌面，有无闪回厂商界面。核对 [桌面处理边界](docs/Launcher.md)。原生影视入口只使用可解析的官方组件，保留会员校验。
+2. 天气默认等待选择。从首个卡片向上按确定。让用户在电视上选择城市、网络估算或关闭。天气组件没有独立入口。不把城市写入代码或分享记录。
+3. 点击桌面右上角的开屏助手。说明无障碍可以读取窗口文字、截取窗口图像并可能接收按键。只在用户愿意时由其在系统设置启用。自动确认退出另有开关。不得用命令强授、替换其他无障碍服务或远程点击同意。测试明确可关闭的提示、正常播放、主动返回、未知弹窗和暂停服务。没有出现广告只能记作“未触发”。
+4. 轻直播首次应展示“添加频道”。无清单即完成空配置验收。**不自行找源、不抄样机线路、不把用户地址写入源码、APK、命令历史或公开文档。** 用户有合法清单时按[直播导入](docs/Live.md)操作，验证两台切换、返回、收藏、播放信息和退出。订阅由用户单独选择，电视端确认后才生效。
+
+## 4. 系统精简单独实施
+
+先读[范围与风险](tools/README.md#scope)和[系统检查](docs/Optimize.md)。每次只预演一档。`ads` 可能影响投屏，`voice` 会影响语音，`optional` 涉及多项厂商功能。用户只要求装应用时跳过本节。不要以达到固定停包数量为目标。
+
+```sh
+python3 tools/vidda_lite.py -s "$TARGET" plan --profile ads
+```
+
+明确授权并接受该档功能损失，且预演包含可改项目时，再应用并验证。其他档使用各自的全新记录文件。
+
+```sh
+python3 tools/vidda_lite.py -s "$TARGET" plan --profile ads --apply --backup "$PRIVATE/ads.json"
+python3 tools/vidda_lite.py -s "$TARGET" verify --backup "$PRIVATE/ads.json"
+```
+
+无合格项时不会创建备份，跳过对应验证。不要自动重启、刷机、提权、锁频、改温控、改 DRM、替换视频客户端或禁用原厂主屏。出现功能回归立即回退。获准重启时，启动后和约三分钟后分别复查主屏、授权、播放和后台状态。
+
+## 5. 回退和交付
+
+按变更逆序回退。用真实存在的原记录替换示例路径。先预演，确认目标一致，再应用。若只做了应用部署，跳过第一组。保留工作正常的原厂桌面，先在设置里关闭本次开启的助手。
+
+```sh
+python3 tools/vidda_lite.py -s "$TARGET" restore --backup "$PRIVATE/ads.json"
+python3 tools/vidda_lite.py -s "$TARGET" restore --backup "$PRIVATE/ads.json" --apply
+```
+
+```sh
+python3 tools/deploy.py -s "$TARGET" restore --state "$STATE"
+python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply
+```
+
+默认只恢复原主屏并保留应用。只有在原主屏已恢复可用、机主明确同意删除本次新增应用及其数据后，才可使用 [卸载步骤](docs/Install.md#删除本次新增的应用)。断线后先查设备和原记录，不能反复重放写命令。
+
+交付时说明应用版本、真实完成项、跳过项、未验证项、回退记录的本机位置和具体命令。用 [实测模板](docs/Results.md) 记录本机数据。对外分享只留脱敏汇总，结束后按需关闭网络调试。
+
+## English handoff
+
+Use the pinned source archive and release together. Review the commands above in order. `fetch` is host-only. `inspect` and `verify` are read-only. Other device commands need `--apply` for writes. Never enroll accessibility, add streaming endpoints or tune system packages by default. Preserve the original launcher, protect private journals, and distinguish tests on this target from reference measurements.

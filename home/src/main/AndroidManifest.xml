@@ -1,0 +1,36 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <uses-feature android:name="android.software.leanback" android:required="false"/>
+  <uses-permission android:name="tv.c3s.guide.weather.permission.BRIEF"/>
+  <queries>
+    <package android:name="com.jamdeo.tv.vod"/>
+    <package android:name="tv.c3s.guide.live"/>
+    <package android:name="tv.c3s.guide.weather"/>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+    <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+  </queries>
+  <application android:label="轻桌面" android:icon="@drawable/icon" android:banner="@drawable/banner" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:supportsRtl="true">
+    <activity android:name=".Cities" android:label="天气城市" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
+    <activity android:name=".WatchHub" android:label="影视直达" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
+    <activity android:name=".Main" android:label="开屏助手" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask"/>
+    <activity android:name=".Home" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask" android:excludeFromRecents="true" android:theme="@style/QuickTheme">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.HOME"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+        <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <service android:name=".SkipService" android:exported="true" android:label="轻桌面 · 开屏助手" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/service"/>
+    </service>
+  </application>
+</manifest>

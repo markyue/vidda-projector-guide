@@ -1,0 +1,151 @@
+package tv.c3s.guide.home;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import java.io.*;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowPackageManager;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=34,qualifiers="zh-rCN-w960dp-h540dp-land-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+public class WatchHubTest {
+    Application context;
+    ShadowPackageManager pm;
+    ActivityController<WatchHub> controller;
+    List<WatchRoutes.Entry> all=WatchRoutes.available(e->true);
+    View root;WatchHub a;Bitmap bg;
+    @Before public void setup(){
+        context=RuntimeEnvironment.getApplication();pm=shadowOf(context.getPackageManager());
+    }
+    @After public void close(){if(controller!=null)controller.close();WatchHub.background(null);}
+    ActivityInfo add(WatchRoutes.Entry e,String target){
+        ComponentName name=new ComponentName(e.pkg,target);
+        ActivityInfo activity=pm.addActivityIfNotPresent(name);
+        activity.enabled=true;activity.applicationInfo.enabled=true;activity.exported=true;
+        pm.addOrUpdateActivity(activity);
+        IntentFilter filter=new IntentFilter(e.action);
+        filter.addCategory(e.category==null?Intent.CATEGORY_DEFAULT:e.category);
+        pm.addIntentFilterForActivity(name,filter);
+        return activity;
+    }
+    void install(int mask){
+        for(WatchRoutes.Entry e:all)if((mask&(1<<e.key))!=0)add(e,e.activity);
+    }
+    void open(int mask)throws Exception{
+        install(mask);
+        bg=Horizon.render();
+        assertNotNull(bg);WatchHub.background(bg);
+        controller=Robolectric.buildActivity(WatchHub.class).setup().windowFocusChanged(true);
+        a=controller.get();root=a.findViewById(android.R.id.content);
+        settle();
+    }
+    void settle()throws Exception{
+        for(int i=0;i<15;i++){
+            shadowOf(Looper.getMainLooper()).idleFor(19,TimeUnit.MILLISECONDS);Thread.sleep(6);
+        }
+    }
+    void press(int k){
+        assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,k)));
+        assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,k)));
+    }
+    String selected(){return root.findFocus()==null?"":String.valueOf(root.findFocus().getContentDescription());}
+    void capture(String name)throws Exception{
+        String folder=System.getProperty("shots");if(folder==null)return;
+        Bitmap img=Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(img));
+        try(FileOutputStream out=new FileOutputStream(new File(folder,name+".png"))){
+            img.compress(Bitmap.CompressFormat.PNG,100,out);
+        }
+        img.recycle();
+    }
+    @Test public void allFivePublicRoutesAndRemoteBack()throws Exception{
+        open(31);
+        String[] names={"观看记录","我的收藏","影片分类","看直播","频道列表"};
+        assertEquals(names[0],selected());press(21);assertEquals(names[0],selected());
+        for(int i=0;i<5;i++){
+            assertEquals(names[i],selected());assertNull(shadowOf(a).getNextStartedActivity());
+            if(i==0 || i==3)capture(i==0?"watch-portal":"watch-live");
+            press(23);press(23);settle();
+            Intent it=shadowOf(a).getNextStartedActivity();
+            assertNotNull("route "+i,it);
+            WatchRoutes.Entry e=all.get(i);
+            assertEquals(e.action,it.getAction());assertEquals(e.pkg,it.getPackage());
+            assertEquals(new ComponentName(e.pkg,e.activity),it.getComponent());
+            assertNull(it.getData());assertEquals(0,it.getFlags());
+            if(i<2){
+                assertEquals(1,it.getExtras().size());assertEquals(e.action,it.getStringExtra("action"));
+            }else if(i==2){
+                assertEquals(1,it.getExtras().size());assertEquals(3,it.getIntExtra("New_Category_Id",-1));
+            }else assertNull(it.getExtras());
+            assertFalse(it.hasCategory(Intent.CATEGORY_HOME));assertNull(shadowOf(a).getNextStartedActivity());
+            if(i>=3){
+                assertTrue("exit live directly to home",a.isFinishing());
+                controller.close();controller=null;open(0);
+                for(int j=0;j<i;j++)press(22);
+            }else{
+                controller.pause().stop().restart().start().resume().visible().windowFocusChanged(true);settle();
+            }
+            assertEquals(names[i],selected());press(22);
+        }
+        assertEquals("频道列表",selected());press(4);assertTrue(a.isFinishing());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void onlyVerifiedGenresAndKeepSelection()throws Exception{
+        open(4);
+        capture("watch-genre");
+        for(int id:new int[]{1,4,3}){
+            press(20);press(23);settle();
+            Intent out=shadowOf(a).getNextStartedActivity();
+            assertEquals("影片分类",selected());
+            assertEquals(id,out.getIntExtra("New_Category_Id",-1));
+            controller.pause().stop().restart().start().resume().visible().windowFocusChanged(true);settle();
+        }
+        press(19);press(23);settle();
+        assertEquals(4,shadowOf(a).getNextStartedActivity().getIntExtra("New_Category_Id",-1));
+    }
+    @Test public void nonExportedLauncherAndLookalikesCannotReplaceDestination()throws Exception{
+        add(all.get(0),"com.ju.main.launcher.LauncherActivity");
+        ActivityInfo hidden=add(all.get(2),all.get(2).activity);hidden.exported=false;pm.addOrUpdateActivity(hidden);
+        ActivityInfo gated=add(all.get(4),all.get(4).activity);gated.permission="vendor.private";pm.addOrUpdateActivity(gated);
+        open(0);press(23);settle();assertNull(shadowOf(a).getNextStartedActivity());
+        press(4);assertTrue(a.isFinishing());
+    }
+    @Test public void partialAvailabilityAndNoFallback()throws Exception{
+        open(24);assertEquals("看直播",selected());press(22);assertEquals("频道列表",selected());
+        context.getPackageManager().setApplicationEnabledSetting(all.get(4).pkg,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+        press(23);settle();assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void immediatelyReturningRevokesTheLaunch()throws Exception{
+        open(31);press(23);press(4);settle();
+        assertTrue(a.isFinishing());assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void lifecycleCancellationAndRepeatedKey()throws Exception{
+        open(31);a.dispatchKeyEvent(new KeyEvent(10,130,KeyEvent.ACTION_DOWN,23,2));settle();
+        assertNull(shadowOf(a).getNextStartedActivity());press(23);controller.pause().stop();settle();
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void policyDoesNotFollowAnotherPackageOrPrivilegedActivity(){
+        WatchRoutes.Entry e=all.get(2);
+        ActivityInfo i=add(e,e.activity);assertTrue(WatchHub.usable(e,i));
+        i.name="com.ju.main.launcher.LauncherActivity";assertFalse(WatchHub.usable(e,i));i.name=e.activity;
+        i.applicationInfo.flags|=ApplicationInfo.FLAG_SUSPENDED;assertFalse(WatchHub.usable(e,i));
+        i.applicationInfo.flags&=~ApplicationInfo.FLAG_SUSPENDED;i.exported=false;assertFalse(WatchHub.usable(e,i));
+        i.exported=true;i.permission="vendor.perm";assertFalse(WatchHub.usable(e,i));
+        i.permission=null;i.enabled=false;assertFalse(WatchHub.usable(e,i));
+        i.enabled=true;i.packageName="untrusted.app";assertFalse(WatchHub.usable(e,i));
+    }
+}
