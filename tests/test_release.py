@@ -24,7 +24,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn('applicationId = "' + pkg + '"', build)
             self.assertIn('versionName = "' + deploy.VERSION + '"', build)
             self.assertIn(deploy.BASE + item["file"], readme)
-            self.assertIn("versionCode = 10001", build)
+            self.assertIn("versionCode = 10002", build)
 
     def test_player_contains_no_provider_catalog_or_network_literal(self):
         src = ROOT / "live/app/src/main"

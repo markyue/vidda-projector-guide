@@ -18,6 +18,8 @@ class Device:
     def __init__(self):
         self.props = {k: {**base.MODEL, **base.BUILD}[i] for i, k in base.PROPS.items()}
         self.props["ro.serialno"] = "synthetic-only"
+        self.props[d.BOOT_PROP] = "org.example.stock"
+        self.deny_prop = False
         self.old = self.home = "org.example.stock/.Start"
         self.media = "MediaSessionService\nstate=PlaybackState {state=2, position=5}"
         self.apps = {}
@@ -48,6 +50,14 @@ class Device:
     def shell(self, *cmd):
         if cmd[0] == "getprop":
             return self.props[cmd[1]]
+        if cmd[0] == "setprop":
+            assert cmd[1] == d.BOOT_PROP and len(cmd) == 3
+            if self.deny_prop:
+                raise base.Refused("Simulated denial.")
+            value = "" if cmd[2] == '""' else cmd[2]
+            self.writes.append(("prop", value))
+            self.props[d.BOOT_PROP] = value
+            return ""
         if cmd == ("am", "get-current-user"):
             return "0"
         if cmd[:3] == ("pm", "list", "packages"):
@@ -139,10 +149,13 @@ class InstallTests(unittest.TestCase):
         self.invoke("home", "--apply")
         self.invoke("verify")
         self.assertEqual(self.dev.home, d.LAUNCHER)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
         self.invoke("restore", "--remove-new")
         self.assertEqual(self.dev.home, d.LAUNCHER)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
         self.invoke("restore", "--apply")
         self.assertEqual(self.dev.home, self.dev.old)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "org.example.stock")
         self.assertEqual(len(self.dev.apps), 3)
         self.invoke("restore", "--apply", "--remove-new")
         self.assertEqual(list(self.dev.apps), [d.LIVE])
@@ -214,3 +227,46 @@ class InstallTests(unittest.TestCase):
             self.dev.home = bad
             self.invoke("install", "--apply", error=True)
         self.assertFalse(self.dev.writes)
+
+    def test_boot_home_property_follows_home_and_restores_empty_original(self):
+        self.dev.props[d.BOOT_PROP] = ""
+        self.invoke("install", "--apply")
+        self.assertEqual(json.loads(self.log.read_text())["boot"], "")
+        self.invoke("preview", "--apply")
+        self.invoke("home", "--apply")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+        # Re-running home repairs a property reset by something else, without touching HOME.
+        self.dev.props[d.BOOT_PROP] = ""
+        self.invoke("verify", error=True)
+        writes = len(self.dev.writes)
+        self.invoke("home", "--apply")
+        self.assertEqual(self.dev.writes[writes:], [("prop", d.HOME)])
+        self.invoke("verify")
+        self.invoke("restore", "--apply", "--remove-new")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "")
+        self.assertEqual(self.dev.home, self.dev.old)
+        self.assertFalse(self.dev.apps)
+
+    def test_boot_property_restored_even_when_home_already_original(self):
+        self.invoke("install", "--apply")
+        self.invoke("preview", "--apply")
+        self.invoke("home", "--apply")
+        self.dev.home = self.dev.old  # HOME switched back on the TV by hand
+        self.invoke("restore", "--apply")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "org.example.stock")
+
+    def test_denied_boot_property_stops_with_clear_message(self):
+        self.invoke("install", "--apply")
+        self.invoke("preview", "--apply")
+        self.dev.deny_prop = True
+        self.invoke("home", "--apply", error=True)
+        self.assertEqual(self.dev.home, d.LAUNCHER)
+        self.dev.deny_prop = False
+        self.invoke("home", "--apply")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+
+    def test_unexpected_boot_property_value_stops_before_writes(self):
+        self.dev.props[d.BOOT_PROP] = "bad value;reboot"
+        self.invoke("install", "--apply", error=True)
+        self.assertFalse(self.dev.writes)
+        self.assertFalse(self.log.exists())

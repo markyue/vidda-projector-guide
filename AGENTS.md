@@ -2,7 +2,7 @@
 
 本文件给收到仓库链接的智能体使用。目标是让用户用遥控器稳定回到同一桌面，能打开原有视频应用，按需启用天气和开屏助手，按自己的授权清单看直播。设备配置和凭据由该用户自己持有。
 
-**版本 v1.0.1** · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
+**版本 v1.0.2** · [调试权限与遥控器](docs/Debugging.md) · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
 
 ## 桌面与厂商组件说明
 
@@ -15,7 +15,8 @@
 
 ## 1. 取得工具与检查目标
 
-- 取得 [v1.0.1 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.1.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
+- 取得 [v1.0.2 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.2.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
+- **还没有 ADB 连接？** 先按 [调试权限与遥控器](docs/Debugging.md) 一步步打开开发者模式、ADB 调试并完成授权；那里也列了遥控器键码、`am start`、`dumpsys`、截图的用法。
 - 确认用户拥有或管理设备，操作在当前授权范围内。只使用用户指定的目标。通过网络调试时，按本机屏幕显示的配对端口和调试端口操作，由机主核对指纹。禁止扫描局域网、猜 IP、自动接受配对、复制别人的调试密钥。
 - 让机主选择空闲时段，确认没有正在播放、升级、切换用户或正在进行的安装。先确认当前主屏可用，并阅读上面的[桌面与厂商组件说明](#桌面与厂商组件说明)。设备端提示、无障碍或受限设置由本人判断和确认。
 - 命令示例使用 POSIX shell。Windows 使用 `py -3`，将变量换成本机参数。`TARGET` 是这次已授权连接的精确序列号。`PRIVATE` 是仓库外、不会同步到云端的本机私有目录，每轮使用新文件名。不要发送真实终端输出。
@@ -39,7 +40,7 @@ python3 tools/deploy.py fetch
 python3 tools/deploy.py -s "$TARGET" install
 ```
 
-`fetch` 只下载固定发行版并按仓库中的 [manifest.json](release/1.0.1/manifest.json) 校验 SHA-256。预演会列出 `KEEP` 和 `INSTALL`。出现冲突、未知原主屏或任何非零退出码就停在当前步骤。不要以卸载旧应用、强行覆盖或降级绕过失败。
+`fetch` 只下载固定发行版并按仓库中的 [manifest.json](release/1.0.2/manifest.json) 校验 SHA-256。预演会列出 `KEEP` 和 `INSTALL`。出现冲突、未知原主屏或任何非零退出码就停在当前步骤。不要以卸载旧应用、强行覆盖或降级绕过失败。
 
 已获安装授权且预演通过后运行以下命令，每条成功后再运行下一条。
 
@@ -52,7 +53,9 @@ python3 tools/deploy.py -s "$TARGET" preview --state "$STATE" --apply
 
 ## 3. 切换主页并按需启用功能
 
-已获切换主屏授权且试开通过后再运行。本步骤把轻桌面设为默认主屏。若命令方式未生效而系统提供“默认应用”界面，可以在其中选择轻桌面。
+已获切换主屏授权且试开通过后再运行。本步骤把轻桌面设为默认主屏，并把开机主屏属性 `persist.vt.use_home_pkg` 设为 `tv.c3s.guide.home`（缺了这一项，重启后会先出现原厂桌面）。若命令方式未生效而系统提供“默认应用”界面，可以在其中选择轻桌面，再按 [开机直接进轻桌面](docs/Install.md#开机直接进轻桌面) 补设属性。
+
+从 v1.0.1 升级的设备：同证书，按天气、直播、桌面顺序 `adb install -r` 覆盖三个 1.0.2 APK，再按 [开机直接进轻桌面](docs/Install.md#开机直接进轻桌面) 记下原值并设置属性。v1.0.1 的部署记录格式不同，回退仍用 v1.0.1 源码包里的工具和当时的记录文件，属性按记下的原值手动写回。
 
 ```sh
 python3 tools/deploy.py -s "$TARGET" home --state "$STATE" --apply
@@ -101,7 +104,7 @@ python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply
 
 ## English handoff
 
-Use the pinned source archive and release together. Review the commands above in order. `fetch` is host-only. `inspect` and `verify` are read-only. Other device commands need `--apply` for writes. Never enroll accessibility, add streaming endpoints or tune system packages by default. Setting the light launcher as the default HOME and freezing vendor bloat are in scope; see "Launcher and vendor components" below. Protect private journals, and distinguish tests on this target from reference measurements.
+Use the pinned source archive and release together. Review the commands above in order. `fetch` is host-only. `inspect` and `verify` are read-only. Other device commands need `--apply` for writes. Never enroll accessibility, add streaming endpoints or tune system packages by default. Setting the light launcher as the default HOME and freezing vendor bloat are in scope; see "Launcher and vendor components" below. Protect private journals, and distinguish tests on this target from reference measurements. No ADB connection yet? Follow [docs/Debugging.md](docs/Debugging.md) (developer mode, wireless debugging, pairing, remote keycodes, `am start`, `dumpsys`, screenshots). `home --apply` also sets `persist.vt.use_home_pkg` so Home starts first after reboot; `restore --apply` puts the recorded value back.
 
 ## Launcher and vendor components
 

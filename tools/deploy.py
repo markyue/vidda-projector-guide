@@ -18,7 +18,7 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION
 MANIFEST = ROOT / "release" / VERSION / "manifest.json"
@@ -29,12 +29,18 @@ INBOX = "/sdcard/Android/data/" + LIVE + "/files"
 FORMAT = "vidda-guide/install/" + VERSION
 COMPONENT = re.compile(r"[A-Za-z][A-Za-z0-9_.]*/\.?[A-Za-z][A-Za-z0-9_.]*")
 HEX = re.compile("[0-9a-f]{64}")
+# This firmware's boot path asks persist.vt.use_home_pkg which package to show as HOME
+# right after power-on. The HOME role alone is not enough: without the property the
+# vendor launcher still appears first after every reboot. Record the original value
+# and restore it on rollback.
+BOOT_PROP = "persist.vt.use_home_pkg"
+PKG_VALUE = re.compile(r"(?:[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*)?")
 
 
 def manifest():
     data = json.loads(MANIFEST.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
     require(data["version"] == VERSION and data["certificateSha256"] == CERT and
-            data["versionCode"] == 10001 and len(data["apks"]) == 3, "Unexpected release.")
+            data["versionCode"] == 10002 and len(data["apks"]) == 3, "Unexpected release.")
     entries = {e["package"]: e for e in data["apks"]}
     require(set(entries) == set(APPS), "Release app set differs.")
     for pkg, e in entries.items():
@@ -138,6 +144,23 @@ def snapshot(adb, entries):
     return {pkg: installed(adb, pkg, entries[pkg], current) for pkg in APPS}
 
 
+def boot_home(adb):
+    value = adb.shell("getprop", BOOT_PROP).strip()
+    require(len(value) <= 128 and PKG_VALUE.fullmatch(value), "Unexpected boot HOME property.")
+    return value
+
+
+def set_boot_home(adb, value):
+    require(PKG_VALUE.fullmatch(value) and len(value) <= 128, "Invalid boot HOME value.")
+    try:
+        # adb shell joins words for the device shell; an empty value must be quoted.
+        adb.shell("setprop", BOOT_PROP, value if value else '""')
+    except Refused:
+        raise Refused("Boot HOME property not accepted. HOME role is unchanged by this step; "
+                      "the vendor launcher may still appear first after a reboot.") from None
+    require(boot_home(adb) == value, "Boot HOME property not confirmed. Check on the TV.")
+
+
 def private_file(path):
     path = path.expanduser()
     require(not path.resolve().is_relative_to(ROOT), "Keep private files outside the project.")
@@ -147,7 +170,8 @@ def private_file(path):
 class InstallLog(Journal):
     @staticmethod
     def validate(d):
-        require(type(d) is dict and set(d) == {"format", "created_utc", "device", "home", "switch", "apps"}
+        require(type(d) is dict and set(d) == {"format", "created_utc", "device", "home", "boot", "switch", "apps"}
+                and type(d["boot"]) is str and PKG_VALUE.fullmatch(d["boot"]) and len(d["boot"]) <= 128
                 and d["format"] == FORMAT and type(d["created_utc"]) is str and type(d["device"]) is dict
                 and d["switch"] in ("original", "changing", "selected", "restoring", "restored")
                 and type(d["apps"]) is dict and set(d["apps"]) == set(APPS)
@@ -155,11 +179,11 @@ class InstallLog(Journal):
                         for v in d["apps"].values()), "Invalid installation journal.")
         require(component(d["home"]) == d["home"], "Invalid original HOME.")
 
-    def begin(self, device, home, present):
+    def begin(self, device, home, boot, present):
         self.require_new()
         created = stamp()
         self.data = {"format": FORMAT, "created_utc": created, "device": device.binding(created),
-                     "home": home, "switch": "original",
+                     "home": home, "boot": boot, "switch": "original",
                      "apps": {p: "present" if present[p] else "absent" for p in APPS}}
         self.save()
 
@@ -180,6 +204,7 @@ def install(adb, device, entries, args):
     for e in entries.values():
         check_file(args.cache / e["file"], e)
     old = resolve(adb)
+    boot = boot_home(adb)
     present = snapshot(adb, entries)
     for p in APPS:
         print("KEEP" if present[p] else "INSTALL", p)
@@ -189,7 +214,7 @@ def install(adb, device, entries, args):
     require(args.state is not None, "Supply --state with a new private .json path.")
     idle(adb)
     log = InstallLog(private_file(args.state))
-    log.begin(device, old, present)
+    log.begin(device, old, boot, present)
     for pkg in APPS:
         if present[pkg]:
             continue
@@ -232,6 +257,24 @@ def set_home(adb, log, target, restoring):
     log.phase("restored" if restoring else "selected")
 
 
+def select_boot_home(adb, log):
+    """Point the firmware's power-on HOME at the community launcher (idempotent)."""
+    log.check(identify(adb))
+    require(resolve(adb) == LAUNCHER, "Select the community HOME first.")
+    if boot_home(adb) != HOME:
+        set_boot_home(adb, HOME)
+    print("Boot HOME confirmed: the community launcher starts first after a reboot.")
+
+
+def restore_boot_home(adb, log):
+    """Put the recorded original value back if this deployment changed it."""
+    original = log.data["boot"]
+    if boot_home(adb) == HOME and original != HOME:
+        log.check(identify(adb))
+        set_boot_home(adb, original)
+        print("Original boot HOME property restored.")
+
+
 def configure(adb, device, entries, args):
     log = InstallLog(private_file(args.state))
     log.load()
@@ -246,6 +289,8 @@ def configure(adb, device, entries, args):
                 "HOME changed outside this deployment. Choose the original HOME on the TV first.")
         if switch:
             print("RESTORE original HOME first")
+        if boot_home(adb) == HOME and log.data["boot"] != HOME:
+            print("RESTORE original boot HOME property")
         owned = [p for p in reversed(APPS) if log.data["apps"][p] in ("installed", "installing", "removing")
                  and present[p]]
         for p in owned:
@@ -257,6 +302,7 @@ def configure(adb, device, entries, args):
         if switch:
             require(old.split("/")[0] in packages(adb)[1], "Original HOME not enabled.")
             set_home(adb, log, old, True)
+        restore_boot_home(adb, log)
         if args.remove_new:
             for pkg in owned:
                 log.check(identify(adb))
@@ -274,6 +320,8 @@ def configure(adb, device, entries, args):
     if args.command == "verify":
         require(current == (LAUNCHER if change == "selected" else old)
                 and change not in ("changing", "restoring"), "HOME differs from the journal.")
+        if current == LAUNCHER:
+            require(boot_home(adb) == HOME, "Boot HOME property differs. Run home --apply again.")
         print("All three APK digests match. HOME verified:", "community" if current == LAUNCHER else "original")
         return
     if not args.apply:
@@ -285,10 +333,12 @@ def configure(adb, device, entries, args):
         require("Error:" not in result and foreground(adb) and resolve(adb) == current,
                 "Preview not confirmed. Do not switch HOME.")
         print("Launcher foreground confirmed. Check remote keys before selecting HOME.")
-    elif current != LAUNCHER:
-        require(foreground(adb), "Open and test the preview first.")
-        set_home(adb, log, LAUNCHER, False)
-        print("Default HOME confirmed. Test HOME and BACK on the remote.")
+    else:
+        if current != LAUNCHER:
+            require(foreground(adb), "Open and test the preview first.")
+            set_home(adb, log, LAUNCHER, False)
+            print("Default HOME confirmed. Test HOME and BACK on the remote.")
+        select_boot_home(adb, log)
 
 
 def stage(adb, entries, args):

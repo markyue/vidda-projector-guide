@@ -45,19 +45,19 @@ printf '%s\n' "$OUT"
 
 轻桌面与天气必须同签名。自编译版本不能直接覆盖不同签名的发行版。`deploy.py` 固定核验本仓库此次发布的原始字节，自编译包请在独立环境按[安装说明](Install.md)手工安装。勿为安装自编译版本自动卸载已有应用。
 
-## 核验 v1.0.1
+## 核验 v1.0.2
 
 以下命令以从本仓库可信版本取得的摘要为准。用 `apksigner` 逐个比对签名证书 SHA-256。Android 安装时也会核验签名。
 
 ```sh
 python3 tools/deploy.py fetch
-DIR="$HOME/.cache/vidda-c3s-guide/1.0.1"
+DIR="$HOME/.cache/vidda-c3s-guide/1.0.2"
 for f in "$DIR"/C3S-*.apk; do
     apksigner verify --verbose --print-certs "$f" || exit 1
 done
 ```
 
-发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.0.1/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
+发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.0.2/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
 
 ## 验证范围
 

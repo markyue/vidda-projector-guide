@@ -15,7 +15,7 @@
     <activity android:name=".Cities" android:label="天气城市" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
     <activity android:name=".WatchHub" android:label="影视直达" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
     <activity android:name=".Main" android:label="开屏助手" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask"/>
-    <activity android:name=".Home" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask" android:excludeFromRecents="true" android:theme="@style/QuickTheme">
+    <activity android:name=".Home" android:exported="true" android:screenOrientation="landscape" android:launchMode="singleTask" android:excludeFromRecents="true" android:directBootAware="true" android:theme="@style/QuickTheme">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.HOME"/>

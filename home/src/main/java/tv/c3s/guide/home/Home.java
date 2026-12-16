@@ -43,7 +43,8 @@ public final class Home extends Activity {
     private final List<Library.Tile> tiles=new ArrayList<>();
     private final List<ToolButton> buttons=new ArrayList<>();
     private Library.Tile transfer;
-    private Library.Origins origins=new Library.Origins();
+    // Created only after the user is unlocked, together with the normal desktop.
+    private Library.Origins origins;
     private static final int WATCH=-6;
     private static java.lang.ref.WeakReference<Home> self=new java.lang.ref.WeakReference<>(null);
     private static final int ROW=5, PAGE=15;
@@ -54,6 +55,23 @@ public final class Home extends Activity {
     private Atmosphere backdrop;
     private TextView clock,day,subtitle;
     private boolean laidOut,wallpaperStarted,expanded;
+    // Direct Boot: while the user is still locked (credential storage unavailable),
+    // onCreate builds only the LockedScreen. All desktop state stays inert until
+    // ACTION_USER_UNLOCKED / onResume confirms isUserUnlocked().
+    private boolean normal,resumed,unlocking;
+    private Bundle pendingState;
+    private LockedScreen lockedScreen;
+    // The locked screen fades out over the freshly built desktop once, after unlock.
+    private View lockedFade;
+    private int lockedFades;
+    // Preview of the locked screen on an unlocked device (never during a real lock).
+    private LockedScreen previewScreen;
+    private boolean previewing;
+    static final String PREVIEW_LOCKED="tv.c3s.guide.home.preview_locked";
+    static final long PREVIEW_MS=8000,FADE_MS=320;
+    private final Runnable endPreview=this::finishPreview;
+    private BroadcastReceiver unlockReceiver;
+    private boolean unlockReceiverRegistered;
     private WeatherView weather;
     private SkyClient climate;
     private static final String[] DAYS={"周一","周二","周三","周四","周五","周六","周日"};
@@ -146,6 +164,158 @@ public final class Home extends Activity {
             ui.postDelayed(this,60200-(System.currentTimeMillis()%60000));
         }
     };
+    private final Runnable lockedTick=new Runnable(){
+        @Override public void run(){
+            if(normal || !resumed || lockedScreen==null)return;
+            updateLockedClock();
+            ui.removeCallbacks(this);
+            ui.postDelayed(this,lockedDelay());
+        }
+    };
+    private static long lockedDelay(){
+        return Math.max(1000L,30000L-(System.currentTimeMillis()%30000L));
+    }
+    // Robolectric can have no UserManager service. A missing service is treated
+    // as locked; never fall through to the normal desktop on an uncertain state.
+    static boolean isUserUnlocked(UserManager manager){
+        if(manager==null)return false;
+        try{return manager.isUserUnlocked();}
+        catch(RuntimeException failed){return false;}
+    }
+    private boolean isUserUnlocked(){
+        try{return isUserUnlocked(getSystemService(UserManager.class));}
+        catch(RuntimeException failed){return false;}
+    }
+    private void updateLockedClock(){
+        LockedScreen view=lockedScreen;
+        if(view==null)return;
+        LocalDateTime now=LocalDateTime.now();
+        view.setTime(digits(now.getHour())+":"+digits(now.getMinute()),now.getMonthValue(),now.getDayOfMonth(),now.getDayOfWeek().getValue());
+    }
+    private void scheduleLockedClock(){
+        if(normal || !resumed || lockedScreen==null)return;
+        ui.removeCallbacks(lockedTick);
+        updateLockedClock();
+        ui.postDelayed(lockedTick,lockedDelay());
+    }
+    private void createLockedScreen(){
+        lockedScreen=new LockedScreen(this);
+        setContentView(lockedScreen);
+        lockedScreen.startMotion();
+        updateLockedClock();
+    }
+    private static void detach(View v){
+        if(v!=null && v.getParent() instanceof ViewGroup)((ViewGroup)v.getParent()).removeView(v);
+    }
+    private void clearLockedFade(){
+        View v=lockedFade;lockedFade=null;
+        if(v==null)return;
+        v.animate().cancel();
+        detach(v);
+    }
+    /** Lay the locked screen over the freshly built desktop and fade it out once. */
+    private void fadeLockedAway(View overlay){
+        if(overlay==null)return;
+        clearLockedFade();
+        detach(overlay);
+        if(overlay instanceof LockedScreen)((LockedScreen)overlay).stopMotion();
+        ViewGroup content=findViewById(android.R.id.content);
+        if(content==null || isFinishing() || isDestroyed())return;
+        overlay.setAlpha(1f);
+        overlay.setClickable(false);overlay.setFocusable(false);
+        content.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
+        lockedFade=overlay;lockedFades++;
+        overlay.animate().alpha(0f).setDuration(FADE_MS)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .withEndAction(()->{if(lockedFade==overlay){lockedFade=null;detach(overlay);}})
+            .start();
+    }
+    // Preview is honored only for an explicit component start that carries the extra and
+    // was launched by this package itself or by adb shell. Other apps cannot trigger it.
+    static boolean previewAllowed(Intent i,String launchedFrom,String ownPackage,boolean debuggable){
+        if(i==null || !i.getBooleanExtra(PREVIEW_LOCKED,false))return false;
+        if(i.getComponent()==null)return false;
+        if(debuggable)return true;
+        if(launchedFrom==null)return false;
+        return launchedFrom.equals(ownPackage) || launchedFrom.equals("com.android.shell");
+    }
+    private boolean previewRequested(Intent i){
+        try{
+            String from=null;
+            try{from=getLaunchedFromPackage();}catch(RuntimeException ignored){}
+            boolean debuggable=(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+            return previewAllowed(i,from,getPackageName(),debuggable);
+        }catch(RuntimeException failed){return false;}
+    }
+    private void startPreview(){
+        if(!normal || previewing || isFinishing() || isDestroyed())return;
+        ViewGroup content=findViewById(android.R.id.content);
+        if(content==null)return;
+        clearLockedFade();
+        LockedScreen v=new LockedScreen(this,wallpaper);
+        v.setPreview(true);
+        LocalDateTime now=LocalDateTime.now();
+        v.setTime(digits(now.getHour())+":"+digits(now.getMinute()),now.getMonthValue(),now.getDayOfMonth(),now.getDayOfWeek().getValue());
+        v.setAlpha(0f);
+        content.addView(v,new FrameLayout.LayoutParams(-1,-1));
+        previewScreen=v;previewing=true;
+        v.startMotion();
+        v.animate().alpha(1f).setDuration(200).start();
+        ui.removeCallbacks(endPreview);
+        ui.postDelayed(endPreview,PREVIEW_MS);
+    }
+    private void finishPreview(){
+        if(!previewing)return;
+        previewing=false;
+        ui.removeCallbacks(endPreview);
+        LockedScreen v=previewScreen;previewScreen=null;
+        if(v!=null){v.animate().cancel();fadeLockedAway(v);}
+    }
+    private void registerUnlockReceiver(){
+        if(unlockReceiverRegistered || unlockReceiver!=null)return;
+        BroadcastReceiver receiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                if(intent!=null && Intent.ACTION_USER_UNLOCKED.equals(intent.getAction()))
+                    transitionToNormal();
+            }
+        };
+        unlockReceiver=receiver;
+        IntentFilter filter=new IntentFilter(Intent.ACTION_USER_UNLOCKED);
+        try{
+            registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);
+            unlockReceiverRegistered=true;
+        }catch(RuntimeException failed){
+            unlockReceiver=null;
+        }
+    }
+    private void unregisterUnlockReceiver(){
+        BroadcastReceiver receiver=unlockReceiver;
+        unlockReceiver=null;
+        unlockReceiverRegistered=false;
+        if(receiver==null)return;
+        try{unregisterReceiver(receiver);}catch(RuntimeException ignored){}
+    }
+    private void transitionToNormal(){
+        if(normal || unlocking || isFinishing() || isDestroyed())return;
+        if(!isUserUnlocked())return;
+        unlocking=true;
+        try{
+            unregisterUnlockReceiver();
+            ui.removeCallbacks(lockedTick);
+            LockedScreen overlay=lockedScreen;
+            lockedScreen=null;
+            Bundle state=pendingState;
+            pendingState=null;
+            initializeNormal(state);
+            // The locked screen already rendered the same landscape; reuse it so the
+            // desktop shows its wallpaper immediately instead of rendering it twice.
+            if(overlay!=null && overlay.wallpaper()!=null && wallpaper==null){wallpaper=overlay.wallpaper();wallpaperStarted=true;}
+            if(resumed && normal)resumeNormal();
+            fadeLockedAway(overlay);
+        }finally{
+            unlocking=false;
+        }
+    }
     private int px(float n){return Math.round(scale*n);}
     private FrameLayout.LayoutParams at(float x,float y,float w,float h){
         FrameLayout.LayoutParams a=new FrameLayout.LayoutParams(px(w),px(h));
@@ -160,6 +330,21 @@ public final class Home extends Activity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         self=new java.lang.ref.WeakReference<>(this);
+        if(!isUserUnlocked()){
+            pendingState=state;
+            createLockedScreen();
+            registerUnlockReceiver();
+            // Registration and the first check are not atomic. Re-check after
+            // registering so an unlock in between cannot leave us locked forever.
+            if(isUserUnlocked())transitionToNormal();
+            return;
+        }
+        initializeNormal(state);
+        if(previewRequested(getIntent()))startPreview();
+    }
+    private void initializeNormal(Bundle state){
+        normal=true;
+        origins=new Library.Origins();
         // Package-manager work can overlap view creation. Only its result touches views.
         load(true);
         tileText.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -215,13 +400,13 @@ public final class Home extends Activity {
         if(state!=null){page=state.getInt("page");focus=state.getInt("focus");}
     }
     private void wallpaper(){
-        if(wallpaperStarted)return;
+        if(!normal || wallpaperStarted)return;
         wallpaperStarted=true;
         extras.execute(()->{
             try{
                 Bitmap b=Horizon.render();
                 if(b!=null)b.prepareToDraw();
-                ui.post(()->{if(!isDestroyed()){wallpaper=b;backdrop.invalidate();}});
+                ui.post(()->{if(!isDestroyed() && normal && backdrop!=null){wallpaper=b;backdrop.invalidate();}});
             }catch(RuntimeException ignored){}
         });
     }
@@ -258,13 +443,14 @@ public final class Home extends Activity {
         root.addView(pane,new FrameLayout.LayoutParams(-1,-1));
         return pane;
     }
-    @Override protected void onSaveInstanceState(Bundle out){out.putInt("page",page);out.putInt("focus",focus);super.onSaveInstanceState(out);}
+    @Override protected void onSaveInstanceState(Bundle out){if(normal){out.putInt("page",page);out.putInt("focus",focus);}super.onSaveInstanceState(out);}
     private void reload(){
         refreshAll=true;
         load();
     }
     private void load(){load(false);}
     private void load(boolean creating){
+        if(!normal)return;
         if((!awake && !creating) || loading || (!refreshAll && dirty.isEmpty()))return;
         final List<Library.Tile> previous=new ArrayList<>(tiles);
         final Set<String> delta=refreshAll?null:new LinkedHashSet<>(dirty);
@@ -505,6 +691,9 @@ public final class Home extends Activity {
         else if(code==22 && col<4 && focus+1<cards.size())move(focus+1);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(!normal)return super.dispatchKeyEvent(e);
+        // Any key ends the preview right away; the desktop underneath is already live.
+        if(previewing){if(e.getAction()==KeyEvent.ACTION_DOWN)finishPreview();return true;}
         int key=e.getKeyCode();
         boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
         boolean confirm=key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_NUMPAD_ENTER;
@@ -558,8 +747,16 @@ public final class Home extends Activity {
         if(i==null){toast("未找到该应用");return;}
         try{startActivity(i);}catch(RuntimeException ex){toast("无法打开此应用");}
     }
+    @Override public void onBackPressed(){
+        if(!normal)return;
+        if(previewing){finishPreview();return;}
+        if(expanded)collapseWeather();
+        else if(opening)cancelOpen();
+        else if(page>0)change(0,0);
+        else move(0);
+    }
     private void activate(int item){
-        if(!awake || opening)return;
+        if(!normal || !awake || opening)return;
         if(item==WATCH){
             if(!origins.any())return;
             opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
@@ -601,7 +798,7 @@ public final class Home extends Activity {
     }
     private long lastRefresh=-60000;
     private void retry(){
-        if(SkipService.running!=null || SystemClock.uptimeMillis()-lastRefresh<30000)return;
+        if(!normal || SkipService.running!=null || SystemClock.uptimeMillis()-lastRefresh<30000)return;
         lastRefresh=SystemClock.uptimeMillis();
         Context app=getApplicationContext();
         extras.execute(()->{
@@ -616,13 +813,18 @@ public final class Home extends Activity {
     static boolean redirect(int item){
         Home h=self.get();
         Intent target=WatchHub.categoryIntent(item);
-        if(h==null || target==null || h.isFinishing() || h.isDestroyed())return false;
+        if(h==null || target==null || !h.normal || h.isFinishing() || h.isDestroyed())return false;
         Intent home=new Intent(h,Home.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_NO_ANIMATION);
         target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
         try{h.startActivities(new Intent[]{home,target});return true;}
         catch(RuntimeException unavailable){return false;}
     }
     @Override protected void onNewIntent(Intent i){
+        if(!normal){
+            super.onNewIntent(i);
+            setIntent(i);
+            return;
+        }
         boolean late=i!=null && i.hasExtra("local.category.replay");
         int pendingCategory=-1;
         // A shell replay that lost the race with the in-app re-dispatch must not strand
@@ -633,11 +835,26 @@ public final class Home extends Activity {
             Intent target=WatchHub.categoryIntent(pendingCategory);
             if(target!=null)try{startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));}catch(RuntimeException ignored){}
         }
+        if(previewRequested(i))startPreview();
         if(!tiles.isEmpty() && page!=0)change(0,0);
         else if(focus<0 && !cards.isEmpty())move(0);
     }
     @Override protected void onResume(){
-        super.onResume();awake=true;SkipService.stopWatching();SkipService.endRoute();
+        super.onResume();
+        resumed=true;
+        if(!normal){
+            if(isUserUnlocked()){
+                transitionToNormal();
+                if(normal)return;
+            }
+            scheduleLockedClock();
+            return;
+        }
+        resumeNormal();
+    }
+    private void resumeNormal(){
+        if(!normal || climate==null)return;
+        awake=true;SkipService.stopWatching();SkipService.endRoute();
         load();
         if(laidOut)fill();
         updateTime.run();
@@ -645,9 +862,17 @@ public final class Home extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
+        if(!normal)return;
         if(!focused)discardEarly();
     }
     @Override protected void onPause(){
+        resumed=false;
+        if(!normal){
+            ui.removeCallbacks(lockedTick);
+            super.onPause();
+            return;
+        }
+        if(previewing)finishPreview();
         awake=false;discardEarly();cancelOpen();artGeneration++;
         climate.pause();collapseWeather();
         ui.removeCallbacks(updateTime);ui.removeCallbacks(update);ui.removeCallbacks(prime);
@@ -655,13 +880,20 @@ public final class Home extends Activity {
     }
     @Override protected void onDestroy(){
         if(self.get()==this)self.clear();
-        artGeneration++;climate.close();worker.shutdownNow();extras.shutdownNow();ui.removeCallbacksAndMessages(null);
+        unregisterUnlockReceiver();
+        ui.removeCallbacks(lockedTick);
+        ui.removeCallbacks(endPreview);
+        previewing=false;previewScreen=null;
+        clearLockedFade();
+        artGeneration++;
+        if(climate!=null)try{climate.close();}catch(RuntimeException ignored){}worker.shutdownNow();extras.shutdownNow();ui.removeCallbacksAndMessages(null);
         if(launcherApps!=null)try{launcherApps.unregisterCallback(changes);}catch(RuntimeException ignored){}
-        try{unregisterReceiver(changedPackages);}catch(IllegalArgumentException ignored){}
+        if(normal)try{unregisterReceiver(changedPackages);}catch(RuntimeException ignored){}
         super.onDestroy();
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
+        if(!normal)return;
         if(level>=TRIM_MEMORY_BACKGROUND || (level>=TRIM_MEMORY_RUNNING_LOW && level<TRIM_MEMORY_UI_HIDDEN)){
             ui.removeCallbacks(prime);
             if(page==0 || !awake){
@@ -673,6 +905,11 @@ public final class Home extends Activity {
     }
     @Override public void dump(String prefix,FileDescriptor fd,PrintWriter out,String[] args){
         super.dump(prefix,fd,out,args);
+        if(!normal){
+            out.println("C3S-HOME locked=1");
+            return;
+        }
+        out.println("C3S-LOCKEDUI fades="+lockedFades+" fading="+(lockedFade!=null?1:0)+" preview="+(previewing?1:0));
         out.println("C3S-HOME page="+page+" apps="+tiles.size()+" fullQueries="+fullQueries+
             " packageQueries="+packageQueries+" decoded="+decoded+" cards="+(favorites.size()+more.size())+
             " focus="+focus+" transfer="+(transfer!=null?1:0));
