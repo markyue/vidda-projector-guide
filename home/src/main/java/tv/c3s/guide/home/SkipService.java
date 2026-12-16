@@ -22,28 +22,69 @@ public final class SkipService extends AccessibilityService {
     static final VodRoute route=new VodRoute();
     private volatile int routeEvents,routeRedirects,routeHomes;
     private final Handler routeUi=new Handler(android.os.Looper.getMainLooper());
-    static void beginRoute(int item){route.begin(item,SystemClock.uptimeMillis());}
-    static void endRoute(){route.end();}
-    // Diagnostics only: the last few 聚好看 event types and class names (no text).
-    private final String[] vodSeen=new String[8];private int vodNext;
-    private void noteVod(int type,String cls){vodSeen[vodNext++%vodSeen.length]=type+":"+cls+"@"+(SystemClock.uptimeMillis()%100000);}
-    private void vodWindow(String cls){
+    private volatile int routeWindow=-1;
+    private volatile int routeSignal;
+    static void beginRoute(int item){
+        SkipService svc=running;
+        if(svc!=null && !svc.active()){endRoute();return;}
+        route.begin(item,SystemClock.uptimeMillis());
+    }
+    static void endRoute(){
+        route.end();
+        SkipService svc=running;
+        if(svc!=null)svc.dropWindow();
+    }
+    private void dropWindow(){routeWindow=-1;routeSignal++;}
+    private void vodWindow(String cls,int win,long eventTime){
+        if(!VodRoute.launcher(cls) || routeWindow!=win)dropWindow();
+        if(!route.accepts(eventTime))return;
         routeEvents++;
-        int action=route.window(VodRoute.PKG,cls,SystemClock.uptimeMillis());
-        if(action==VodRoute.REDIRECT){
-            routeRedirects++;
-            final int item=route.item();
-            // The in-app path owns this route now.
-            routeUi.postDelayed(()->{
-                if(running!=this || route.item()!=item || !route.pending(SystemClock.uptimeMillis()))return;
-                if(Home.redirect(item))return;
-                android.content.Intent t=WatchHub.categoryIntent(item);
-                if(t!=null)try{startActivity(t.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));}catch(RuntimeException ignored){}
-            },VodRoute.SETTLE_MS);
-        }else if(action==VodRoute.HOME){
-            routeHomes++;
-            performGlobalAction(GLOBAL_ACTION_HOME);
-        }
+        long at=SystemClock.uptimeMillis();
+        int decision=route.window(VodRoute.PKG,cls,at);
+        final int action=decision==VodRoute.NONE && VodRoute.launcher(cls) && route.awaiting(at)
+                ?VodRoute.REDIRECT:decision;
+        if(action==VodRoute.NONE || win<0)return;
+        // HOME consumes its session. The generation captured *after* the decision
+        // still lets Home, a pause, or another launch invalidate a queued result.
+        final int token=route.generation(), item=route.item(), signal=++routeSignal;
+        routeWindow=win;
+        Lane.work.postDelayed(()->{
+            if(!validRoute(token,signal,win,at))return;
+            try{
+                android.app.role.RoleManager roles=getSystemService(android.app.role.RoleManager.class);
+                android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+                android.app.KeyguardManager lock=getSystemService(android.app.KeyguardManager.class);
+                if(roles==null || !roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+                        || power==null || !power.isInteractive() || lock==null || lock.isKeyguardLocked())return;
+                // Only the root identity, never text, children, screenshots or keys.
+                AccessibilityNodeInfo top=getRootInActiveWindow(0);
+                if(top==null || !VodRoute.sameWindow(win,top.getWindowId(),top.getPackageName()))return;
+                routeUi.post(()->{
+                    if(!validRoute(token,signal,win,at))return;
+                    dropWindow();
+                    if(action==VodRoute.REDIRECT){
+                        if(route.item()!=item || !route.claim(SystemClock.uptimeMillis()))return;
+                        routeRedirects++;
+                        if(Home.redirect(item))return;
+                        android.content.Intent t=WatchHub.categoryIntent(item);
+                        if(t!=null)try{startActivity(t.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|
+                            android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));}catch(RuntimeException ignored){}
+                    }else if(action==VodRoute.HOME){
+                        try{
+                            android.content.Intent home=new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                                .addCategory(android.content.Intent.CATEGORY_HOME).setClass(this,Home.class)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    |android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP|android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                            startActivity(home);routeHomes++;
+                        }catch(RuntimeException ignored){}
+                    }
+                });
+            }catch(RuntimeException moved){/* Missing permission or window. Leave the current app alone. */}
+        },VodRoute.SETTLE_MS);
+    }
+    private boolean validRoute(int token,int signal,int win,long at){
+        return running==this && routeSignal==signal && routeWindow==win && route.generation()==token
+            && SystemClock.uptimeMillis()-at<=650 && active();
     }
     static final String PREF="choice";
     // A single serial lane shared by service instances. It has no idle polling
@@ -114,7 +155,7 @@ public final class SkipService extends AccessibilityService {
     static void stopWatching(){
         forgetLaunch();
         SkipService svc=running;
-        if(svc!=null)svc.abort();
+        if(svc!=null){if(!svc.active())endRoute();svc.abort();}
     }
     // Invalidate before posting. A stuck remote call must never block Home,
     // and its eventual result cannot act on the next window.
@@ -178,6 +219,7 @@ public final class SkipService extends AccessibilityService {
         try{cacheOff=setCacheEnabled(false) && !isCacheEnabled();}
         catch(RuntimeException unsupported){cacheOff=false;}
         prefs=getSharedPreferences(PREF,0);running=this;
+        endRoute(); // Never replay a category requested before connection.
         String target=latest;long age=clock()-issued;
         forgetLaunch();
         if(target!=null && age>=0 && age<=2250 && active()){
@@ -268,10 +310,14 @@ public final class SkipService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e){
         // 聚好看 events are only used for category routing; nothing else sees them.
         if(e.getPackageName()!=null && VodRoute.PKG.contentEquals(e.getPackageName())){
-            if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)noteVod(e.getEventType(),String.valueOf(e.getClassName()));
-            if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && running==this)vodWindow(String.valueOf(e.getClassName()));
+            if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && running==this){
+                if(active())vodWindow(String.valueOf(e.getClassName()),e.getWindowId(),e.getEventTime());
+                else endRoute();
+            }
             return;
         }
+        if(running==this && e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && (routeWindow>=0 || route.item()>=0))endRoute();
         if(!active()||e.getPackageName()==null)return;
         String who=e.getPackageName().toString();
         boolean change=e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
@@ -660,8 +706,8 @@ public final class SkipService extends AccessibilityService {
         visual.clear();semantic.clear();
         upper=lower=other=null;
     }
-    @Override public void onInterrupt(){abort();}
-    @Override public void onDestroy(){if(running==this)running=null;abort();super.onDestroy();}
+    @Override public void onInterrupt(){if(running==this)endRoute();abort();}
+    @Override public void onDestroy(){if(running==this){endRoute();running=null;}abort();super.onDestroy();}
     @Override protected void dump(FileDescriptor fd, PrintWriter w,String[] args){
         w.println("active="+active()+exits.stats()+" sidebar="+tabReads+"/"+tabRoots+"/"+tabHits+"/"+tabFocused+"/"+tabDone+" tracking="+tracking.active()+" trackingErrors="+tracking.failures()+
             " shots="+frames+" scanned="+acceptedFrames+" rootMiss="+rootMiss+" stale="+discarded+
@@ -671,8 +717,5 @@ public final class SkipService extends AccessibilityService {
             " err="+error+" top="+top+" bottom="+bottom+" score="+score+" checks="+checks+
             " begins="+begins+" noRoot="+noRoot+" otherRoot="+otherRoot+" blocked="+blocked+
             " badWindow="+badWindow+" homeStops="+homeStops+" cropsFailed="+missedCrop+" promo="+promo+" matched="+matches+" keys="+(prefs==null?0:prefs.getInt("sent",0))+" route="+routeEvents+"/"+routeRedirects+"/"+routeHomes+"/"+route.item());
-        StringBuilder seen=new StringBuilder("C3S-VOD");
-        for(int i=0;i<vodSeen.length;i++){String s=vodSeen[(vodNext+i)%vodSeen.length];if(s!=null)seen.append(' ').append(s);}
-        w.println(seen);
     }
 }

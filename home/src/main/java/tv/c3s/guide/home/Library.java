@@ -122,9 +122,11 @@ final class Library {
         return a.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
-    // Rasterize only from the installed app. A frame is 316 x 178 at 1080p.
+    // An optional owner-supplied picture takes precedence over the installed banner.
     static Bitmap art(Context c,Tile t,boolean primary){
         PackageManager pm=c.getPackageManager();
+        Bitmap replacement=LocalTile.read(c,t.pkg);
+        if(replacement!=null)return replacement;
         ActivityInfo a=t.entry;
         Drawable d=null;
         try{d=a.loadBanner(pm);}catch(RuntimeException ignored){}

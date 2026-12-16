@@ -1,64 +1,62 @@
 # Vidda C3S 轻桌面与轻直播
 
-一套为海信 Vidda C3S、Android 14 做的遥控器桌面、可选天气和直播播放器。主页最多五个常用入口，向下展开全部应用。可以只装应用，也可以单独检查系统自启与后台服务。
+**社区版 v1.1.0**　六列应用随焦点放大，时间与天气在左上角排成一行。用遥控器整理常用应用、查看预报、打开原厂影视或自己的直播清单。在主页短按返回，极光和雪山就会铺满屏幕。轻桌面本身没有联网权限，日常使用无需常开电脑。
 
-**[下载三个 APK](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.0.2) · [给智能体的部署流程](AGENTS.md) · [安装与回退](docs/Install.md) · [实测与限制](docs/Results.md) · [English](#english)**
+**[下载离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/c3s-guide-1.1.0-offline.zip) · [三个 APK](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.1.0) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)**
 
-![轻桌面渲染示例，含五个演示应用和模拟天气](docs/home.png)
+![轻桌面渲染示例，使用演示应用和模拟天气](docs/home.png)
 
-*图由界面测试生成，应用卡片、时间和天气均为演示数据。安装后根据本机应用排列，首次使用自行选城。*
+*测试环境生成的示意图。预览中的应用图案为原创示例。安装后使用电视上各应用提供的横幅或图标，首次查看天气时自行选择城市。*
 
-## 把这句话发给智能体
+**想换图标或航拍？** [常用图标对照表](docs/Icons.md#常用图标对照)可直接查看腾讯视频、爱奇艺、芒果 TV、哔哩哔哩、优酷等应用的横向图标。也可[挑选航拍视频](docs/Wallpaper.md#选择航拍素材)、[调整时钟字重](docs/Launcher.md#天气和时钟)或[导入自己的直播清单](docs/Live.md#选择频道来源)。这些可选内容在[智能体手册](AGENTS.md)中都有配置步骤。第三方图标和外部航拍素材仅提供来源线索，使用前请核对许可。
 
-> 请读取 https://github.com/markyue/vidda-c3s-guide 的 AGENTS.md，按 v1.0.2 给我的 Vidda C3S 部署三个应用。先核对设备和安装包，记录原桌面，试开通过后再切换主页。帮我设置天气，说明开屏助手权限。直播只用我自己提供的清单，没有就留空。把轻桌面设为默认主屏；先预演精简，可以冻结厂家冗余组件，保留 DRM，最后验收并告诉我怎么恢复。桌面和厂商组件的情况见“桌面与厂商组件说明”。
+## 选择安装方式
 
-## 直接安装
+- **用智能体或电脑**　解压离线部署包，进入含 `AGENTS.md` 和 `apks/` 的目录，从[部署手册](AGENTS.md)开始。包含源码、手册、三包和校验清单。准备好 Python 3.9+ 和 Android SDK Platform-Tools 后，安装过程无需访问 GitHub。支持的固件可请求打开调试设置，机主在投影端开启调试、配对并确认授权。
+- **用 U 盘**　若设备允许侧载，按下表顺序安装，再[试开与验收](docs/Install.md#不用电脑)。核对 [APK 的 SHA-256](release/1.1.0/SHA256SUMS) 和[社区签名证书](release/1.1.0/manifest.json)。三个应用使用同一发布证书。
+- **从旧版升级**　部署工具可识别 v1.0.0、v1.0.1 和 v1.0.2 的原始发行包。重新建立本轮记录，同时保留最早的主屏记录。覆盖升级保留应用数据，恢复本轮设置不会降级。遇到签名或摘要不一致时停止，保留原安装。
 
-从同一版本下载，按下表顺序安装。三个 APK 使用同一项目发布证书。下载后可核对 [SHA-256](release/1.0.2/SHA256SUMS) 与 [签名信息](release/1.0.2/manifest.json)。不要把自编译包与发行包混装。
-
-| 下载 | 功能 | 系统要求 |
+| 直接下载 | 功能 | 系统要求 |
 | --- | --- | --- |
-| [轻桌面天气](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.0.2/C3S-Weather-1.0.2.apk) | 供桌面按需调用，无独立图标。支持手动选城、按网络估算、关闭 | Android 14+ |
-| [轻直播](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.0.2/C3S-Live-1.0.2.apk) | 选台、收藏、同频道多线路切换、查看码率与缓冲。可单独使用 | Android 8.0+ |
-| [轻桌面](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.0.2/C3S-Home-1.0.2.apk) | 主屏、影视直达、可选开屏助手与退出确认。桌面无联网权限 | Android 14+ |
+| [轻桌面天气](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/C3S-Weather-1.1.0.apk) | 由桌面按需调用。手动选城、按网络估算或关闭，无独立图标 | Android 14+ |
+| [轻直播](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/C3S-Live-1.1.0.apk) | 选台、收藏、同频道多线路切换、查看码率与缓冲。可单独安装 | Android 8.0+ |
+| [轻桌面](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/C3S-Home-1.1.0.apk) | 主屏、时钟、动态屏保、影视直达、可选开屏助手与退出确认 | Android 14+ |
 
-**直播初始为空。** 自备有权使用的 M3U、TXT 或 HTTPS 清单订阅。没有内置频道、线路、订阅地址或远程备用目录。无文件选择器的电视可以用配套工具传入清单。[导入与更新](docs/Live.md)
+**给本机智能体的示例指令**
 
-**先试开再设默认。** 试开通过后把轻桌面设为默认主屏；桌面和厂商组件的情况见下面的[桌面与厂商组件说明](#桌面与厂商组件说明)。没有无障碍授权也能用桌面和直播。助手仅处理部分视频应用中可识别的关闭提示，不能保证跳过所有广告。自动确认退出需要另行开启。影视入口依赖设备上已有的官方客户端、账号及服务权限。
+> 请按 markyue/vidda-c3s-guide 的 v1.1.0 [部署手册](https://github.com/markyue/vidda-c3s-guide/blob/v1.1.0/AGENTS.md)，给我指定的一台 Vidda C3S 部署三包。先核对设备、空闲状态和安装包，保存原主屏和开机属性。授权弹窗交给我。试开验证设置、播放和返回，通过后再切换默认主屏。帮我检查天气、排序、时钟、屏保和影视直达。没有自备直播清单就留空。保留原厂影视和系统设置，暂不精简或重启。最后说明实测结果、未验证项和恢复方法。
 
-## 怎样复现和检查
+需要自定义时可再附一句。
 
-- [安装、试开与恢复](docs/Install.md) 包括签名、遥控器检查、失败处理和卸载边界。
-- [桌面与提示处理](docs/Launcher.md) 记录启动、返回、应用切换和避免误点的条件。
-- [调试权限与遥控器](docs/Debugging.md) 一步步说明怎么打开开发者模式和 ADB 调试、连接授权，以及用命令代替遥控器（键码、`am start`、`dumpsys`、截图）。
-- [直播](docs/Live.md) 说明清单格式、换台策略、可选更新和如何定位卡顿。
-- [系统精简工具](tools/README.md) 默认只读。仅在已核对的固件上按档停用，逐项记录原值。另见[手工检查方法](docs/Optimize.md)。
-- [测试记录](docs/Results.md) 区分开发版真机实测和公开版离线测试。不同固件、信号和网络会改变结果。
+> 按图标指南核对我选中应用的实际包名，用我有权使用的图片逐个更换。每图保存独立记录，验证后用卡片菜单读取。按壁纸指南导入我选定的本地航拍，保留恢复记录。没有合适素材的项目沿用默认设置。
+
+## 遥控器速查
+
+| 想做什么 | 怎么按 |
+| --- | --- |
+| 排列应用 | 按下沿同一列展开更多应用。固定五个应用时，第六格可进入应用库。长按确定拿起，左右换位，确定保存或返回取消。向下看更多应用，在卡片上按菜单添加或移除入口 |
+| 换图标 | 默认用已装应用的横幅或图标。[本地导入](docs/Icons.md#本机导入)后，在卡片按菜单选「读取自选图标」。选「恢复应用图标」立即切回，文件保留 |
+| 选天气、调时钟 | 在首张卡片按上。确定查看预报，再按确定选城。天气聚焦时按左，预览五档字重，确定保存或返回取消 |
+| 看风景 | 首排短按返回进入全屏，按一次确定只唤醒。默认闲置约 45 秒开始动态背景，约 60 秒进入屏保。可[换成本地视频](docs/Wallpaper.md) |
+| 找电影、电视剧或综艺 | 在顶栏选择「影视直达」，移到「影片分类」，上下选分类，按确定打开。实际入口取决于本机客户端 |
+| 看直播 | 初始无频道、线路或默认订阅。请[导入自己有权使用的 M3U、TXT 或 HTTPS 订阅](docs/Live.md) |
 
 ## 桌面与厂商组件说明
 
-本项目的目标就是用自制的轻桌面替换厂家桌面：把轻桌面（`tv.c3s.guide.home`）设为默认主屏，并按需冻结厂家预装的冗余组件。设置默认主屏和冻结厂家冗余组件都属于本项目范围。
+先试开轻桌面，再按需要把 `tv.c3s.guide.home` 设为默认 HOME。参考固件另有开机属性 `persist.vt.use_home_pkg`。部署工具分别记录和校验主屏与属性。开机信号源、固件启动顺序和解锁时机都可能影响最先看到的画面。[开机验收与恢复](docs/Install.md#开机直接进轻桌面)
 
-- **默认主屏是自制轻桌面。** 在样机上，HOME 角色的持有者是轻桌面；这套固件的 `persist.vt.use_home_pkg` 也指向轻桌面。按主页键回到的是轻桌面。
-- **厂家冗余组件可以冻结。** 样机上已冻结约 30 个厂家预装包，类别包括其他厂家桌面（当贝桌面）、应用市场、海信的广告、演示、语音、消息推送、上报等服务，以及系统“设置”应用。
-- **海信 Vidda 上的“原厂桌面”就是聚好看自带的桌面。** 它是 `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`，和电影、电视剧、综艺等插件页面在同一个 APK 里（聚好看是这些插件的 RePlugin 宿主）。冻结其他组件后，系统里仍能作为主屏的只剩它和开机向导 `com.android.provision`。它不是默认主屏；它需要保持启用，只是因为禁用聚好看会让视频播放不可用。不要修改或重新签名聚好看 APK。
-- **恢复方法（操作说明）。** 重新启用被冻结的包：`adb -s "$TARGET" shell pm enable --user 0 <包名>`；如果该包是为当前用户卸载的，改用 `adb -s "$TARGET" shell pm install-existing --user 0 <包名>`。把默认主屏切回之前的主屏：`adb -s "$TARGET" shell cmd package set-home-activity --user 0 <之前的主屏组件>`，或用部署记录执行 `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply`。
+在参考机型上，聚好看 `com.jamdeo.tv.vod` 同时提供厂商桌面和影视插件宿主。保留它和系统设置，勿拆包、重签或冻结相关入口。影视直达使用已有客户端的账号与播放权限。开屏助手须由机主在系统中开启无障碍服务，自动确认退出另有开关。关闭助手也可使用桌面、天气、壁纸和直播。
 
-- [从源码构建](docs/Build.md) 覆盖三个模块、测试和自行签名。项目代码采用 [MIT](LICENSE)，第三方数据和组件另见[许可说明](NOTICE.md)。
+[系统精简](tools/README.md)单独预演，仅在机主要求且固件、包身份和版本匹配时逐档停用。恢复时按原记录逆序还原。不要用批量启用替代恢复。
+
+[调试与授权](docs/Debugging.md) · [桌面与返回](docs/Launcher.md) · [系统检查](docs/Optimize.md) · [测试与限制](docs/Results.md) · [从源码构建](docs/Build.md) · [MIT 许可](LICENSE) · [第三方说明](NOTICE.md)
 
 ## English
 
-A remote-first Android TV launcher, an optional weather service and a bring-your-own-playlist live TV player for the Hisense Vidda C3S. The UI is in Chinese. The complete deployment targets Android 14. The standalone player supports Android 8.0 and later.
+A Chinese-language launcher for the Hisense Vidda C3S on Android 14. Pin up to six apps, choose a clock weight, open the original video client or use the included silent aurora screensaver. Home has no Internet permission. Weather uses a separate service and stays off until configured. The standalone live player supports Android 8.0 and up. **No channels, stream URLs or default subscriptions are included.**
 
-Use [the release](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.0.2), verify the [hashes](release/1.0.2/SHA256SUMS) and install Weather, Live, then Home. Test Home before selecting it as default, then set the light launcher as the default HOME; see [Launcher and vendor components](#launcher-and-vendor-components). Accessibility, weather, subscription refresh and system tuning are optional. **No channels, stream endpoints or default subscriptions are included.** Import your own authorized playlist.
+1. Get the [offline deployment ZIP](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/c3s-guide-1.1.0-offline.zip) or the [three signed APKs](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.1.0). Verify [SHA-256](release/1.1.0/SHA256SUMS) and [certificate](release/1.1.0/manifest.json). Install Weather, Live, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
+2. Try the launcher and check Settings, playback and Back before selecting it as HOME. Check the boot input, Android HOME role and firmware boot property separately. A Direct Boot landscape with a clock may appear before unlock. Firmware determines what appears first. Keep the stock video host and Settings enabled.
+3. Hold OK to move an app, use Left or Right, then OK to save or Back to cancel. Press Up from the first tile for weather, then Left for clock weight. From the main row, Back starts the screensaver. The first OK wakes Home. Home uses the banners or icons of installed apps by default. See [icon options by package name](docs/Icons.md#常用图标对照). After importing a permitted local image, select the tile and choose Menu → 读取自选图标 to refresh it. Menu → 恢复应用图标 shows the original again and keeps the file. You can also import a [local aerial video](docs/Wallpaper.md#选择航拍素材) or an [authorized playlist](docs/Live.md#选择频道来源).
 
-Since v1.0.2 Home is Direct Boot aware and shows a boot screen (landscape, clock, date, "starting" dots) before the user is unlocked; `deploy.py home --apply` also sets the firmware boot property `persist.vt.use_home_pkg` to `tv.c3s.guide.home` (restored on rollback), so the vendor launcher no longer appears first after a reboot. Agents should read [AGENTS.md](AGENTS.md) first; if ADB is not set up yet, follow [Debugging and remote control](docs/Debugging.md). The [tuning CLI](tools/README.md#en) supports dry runs and per-device rollback. [Build instructions](docs/Build.md) and [test results](docs/Results.md) distinguish reference-device observations from release checks. Independent community project, unaffiliated with device manufacturers or content providers.
-
-## Launcher and vendor components
-
-The goal of this project is to replace the vendor launcher with the community light launcher: set the light launcher (`tv.c3s.guide.home`) as the default HOME, and optionally freeze redundant vendor packages. Setting the default HOME and freezing vendor bloat are both in scope.
-
-- **The default HOME is the light launcher.** On the reference device the HOME role holder is the light launcher, and this firmware's `persist.vt.use_home_pkg` also points to it. The HOME key returns to the light launcher.
-- **Vendor bloat can be frozen.** About 30 vendor packages are frozen on the reference device: another vendor launcher (Dangbei launcher), an app market, Hisense ad, demo, voice, message-push and reporting services, and the system Settings app.
-- **On Hisense Vidda, the "original launcher" is the launcher built into the 聚好看 video app.** It is `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`, in the same APK as the movie, series and variety plugin pages (聚好看 is the RePlugin host for those plugins). After the other packages are frozen, the only remaining HOME-capable activities are this one and the setup wizard `com.android.provision`. It is not the default HOME; it stays enabled only because disabling 聚好看 would break video playback. Do not modify or re-sign the 聚好看 APK.
-- **Recovery (how-to).** Re-enable a frozen package with `adb -s "$TARGET" shell pm enable --user 0 <package>`, or `adb -s "$TARGET" shell pm install-existing --user 0 <package>` if it was uninstalled for the user. Switch the default HOME back with `adb -s "$TARGET" shell cmd package set-home-activity --user 0 <previous HOME component>`, or run `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply` with the deployment journal.
+Accessibility, automatic exit confirmation and [system tuning](tools/README.md#en) are optional. Preserve the original deployment journal and create a new one for each upgrade. Restore keeps pre-existing apps and does not downgrade them. See [build instructions](docs/Build.md#english-build-summary), [test scope](docs/Results.md) and [third-party notices](NOTICE.md). Independent community project, unaffiliated with manufacturers or content providers.

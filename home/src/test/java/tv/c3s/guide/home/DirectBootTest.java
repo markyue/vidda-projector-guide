@@ -86,8 +86,6 @@ public class DirectBootTest {
         ViewGroup content=a.findViewById(android.R.id.content);
         assertEquals(1,content.getChildCount());
         View pane=content.getChildAt(0);
-        // 2.4.19: the locked placeholder is the beautified LockedScreen (wallpaper,
-        // clock, Chinese date and weekday, breathing dots, app name).
         assertTrue(pane instanceof LockedScreen);
         LockedScreen locked=(LockedScreen)pane;
         assertTrue(locked.clockText(),locked.clockText().matches("\\d{2}:\\d{2}"));
@@ -145,7 +143,7 @@ public class DirectBootTest {
         assertNull(shadowOf(a).getNextStartedActivity());
     }
 
-    // ---- 2.4.19 beautified locked screen, fade and preview ----
+    // ---- One-shot entry, unlock fade and preview ----
 
     View overlayOf(LockedScreen... known){
         ViewGroup content=a.findViewById(android.R.id.content);
@@ -193,6 +191,54 @@ public class DirectBootTest {
         advance(600);
         assertTrue(dump().contains("C3S-LOCKEDUI fades=1 fading=0"));
         assertNull(overlayOf());
+    }
+
+    private void startUnlockedDuringBoot(Intent launch)throws Exception{
+        unlocked(true);
+        android.provider.Settings.Global.putInt(context.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,1);
+        java.lang.reflect.Field seen=Home.class.getDeclaredField("bootSeen");
+        seen.setAccessible(true);seen.setBoolean(null,false);
+        controller=Robolectric.buildActivity(Home.class,launch);
+        a=controller.get();
+        shadowOf(a.getSystemService(android.app.role.RoleManager.class))
+            .addHeldRole(android.app.role.RoleManager.ROLE_HOME);
+        controller.setup();
+    }
+
+    @Test public void earlyUnlockedHomeShowsOneClockThenRevealsTheDesktop()throws Exception{
+        startUnlockedDuringBoot(homeIntent());
+        LockedScreen first=(LockedScreen)overlayOf();
+        assertNotNull(first);
+        assertTrue(first.hasWallpaper());
+        assertFalse(first.clockText().isEmpty());
+        assertFalse(first.preview());
+        advance(2350);
+        assertNull(overlayOf());
+        assertTrue(dump().contains("fades=1 fading=0 preview=0 welcome=0"));
+        a.onNewIntent(homeIntent());
+        controller.pause().resume();
+        assertNull(overlayOf());
+        assertTrue(dump().contains("fades=1 fading=0"));
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test public void backDismissesWelcomeWithoutOpeningAnythingOrReappearing()throws Exception{
+        startUnlockedDuringBoot(homeIntent());
+        assertNotNull(overlayOf());
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
+        assertNull(overlayOf());
+        advance(2350);
+        assertTrue(dump().contains("fades=0 fading=0 preview=0 welcome=0"));
+        assertNull(shadowOf(a).getNextStartedActivity());
+        assertFalse(a.isFinishing());
+    }
+
+    @Test public void ordinaryLauncherOpenDoesNotShowTheBootClock()throws Exception{
+        startUnlockedDuringBoot(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(context,Home.class.getName()));
+        assertNull(overlayOf());
+        assertTrue(dump().contains("welcome=0"));
     }
 
     @Test public void normalColdStartWithoutLockHasNoFade()throws Exception{
@@ -279,12 +325,17 @@ public class DirectBootTest {
         assertTrue((context.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0);
     }
 
-    @Test public void breathingWaveIsBoundedAndPeriodic(){
-        for(long t=-5000;t<=5000;t+=37){
-            float v=LockedScreen.breath(t);
-            assertTrue(v>=0f && v<=1f);
-        }
-        assertEquals(LockedScreen.breath(300),LockedScreen.breath(300+LockedScreen.BREATH_MS),1e-4);
+    @Test public void entranceSettlesOnceAndNeverRestartsWhileLocked()throws Exception{
+        startLocked();
+        LockedScreen locked=(LockedScreen)overlayOf();
+        advance(600);
+        assertEquals(1f,locked.getAlpha(),.001f);
+        // A second call must not restart the entrance, even during another fade.
+        locked.setAlpha(.7f);
+        locked.startMotion();
+        advance(600);
+        assertEquals(.7f,locked.getAlpha(),.001f);
+        assertTrue(dump().contains("C3S-HOME locked=1"));
     }
 
     @Test public void renderLockedScreenPreviewImage()throws Exception{

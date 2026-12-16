@@ -4,7 +4,7 @@
 
 ## 工具
 
-构建验证使用 JDK 17、Gradle 8.7、Android Gradle Plugin 8.5.2、Android SDK Platform 34 和 Build-Tools 34.0.0。请把已安装的 `gradle`、`java` 和 SDK 工具加入 PATH，设置 `ANDROID_HOME`。首次构建时 Gradle 需要从 Google Maven 和 Maven Central 下载依赖。项目使用系统安装的 Gradle，不含 Gradle Wrapper 或开发者密钥。Python 工具仅需 Python 3.9+ 标准库。
+构建验证使用 JDK 17、Gradle 8.7、Android Gradle Plugin 8.5.2、Android SDK Platform 34 和 Build-Tools 34.0.0。请把已安装的 `gradle`、`java` 和 SDK 工具加入 PATH，设置 `ANDROID_HOME`。首次构建时 Gradle 需要从 Google Maven 和 Maven Central 下载依赖。项目使用系统安装的 Gradle，不含 Gradle Wrapper 或开发者密钥。部署脚本仅需 Python 3.9+ 标准库及 adb。完整的壁纸测试需要 POSIX 环境、FFmpeg（含 libx264）和 ffprobe。缺少相应条件时查看测试报告中的跳过项。
 
 ```sh
 gradle --version
@@ -12,7 +12,7 @@ gradle --max-workers=3 testDebugUnitTest lintRelease assembleRelease
 python3 -B -m unittest discover -s tests -v
 ```
 
-如果所有依赖均已在本地缓存，可以给 Gradle 加 `--offline`。Robolectric 还需要缓存的 API 34 测试运行库。已有本地依赖时无需连接电视或真实订阅服务。
+如果所有依赖均已在本地缓存，可以给 Gradle 加 `--offline`。Robolectric 4.14.1 还需要 API 34 测试运行库，其依赖下载独立于 Gradle。离线部署 ZIP 提供已签名 APK 和源码，不随附 SDK、构建工具链或 Maven 依赖。单测无需连接投影仪或真实订阅服务。
 
 | 模块 | 位置 | 输出 APK |
 | --- | --- | --- |
@@ -21,6 +21,31 @@ python3 -B -m unittest discover -s tests -v
 | `:home` | [home](../home) | `home/build/outputs/apk/release/home-release-unsigned.apk` |
 
 桌面和天气共用 [数据协议](../shared/tv/c3s/guide/forecast) 和 [城市表](../shared-assets)。轻直播使用 Media3 1.4.1。直播目录由本机导入，构建时不需要播放地址、密码、订阅或样机文件。
+
+## 单独运行 Java 检查
+
+[ChecksTest](../home/src/test/java/tv/c3s/guide/home/ChecksTest.java) 已将 [17 个独立检查](../home/checks)纳入 Gradle 测试，统计总数时只算一次。若只想在 JDK 17 复测分类返回、提示识别、城市表等纯 Java 规则，可在源码根目录执行以下 POSIX 命令。此处不需要 Android SDK。
+
+```sh
+(
+    set -eu
+    CHECKS="$(mktemp -d)"
+    javac -encoding UTF-8 -d "$CHECKS" -sourcepath home/src/main/java:shared home/checks/*.java
+    for file in home/checks/*.java; do
+        name="$(basename "$file" .java)"
+        case "$name" in
+            CityTest) java -cp "$CHECKS" tv.c3s.guide.forecast.CityTest shared-assets/cities.tsv ;;
+            SkyTest) java -cp "$CHECKS" tv.c3s.guide.forecast.SkyTest ;;
+            *) java -cp "$CHECKS" "tv.c3s.guide.home.$name" ;;
+        esac
+    done
+)
+```
+
+## 可选的画面生成
+
+- **示意图**　测试只绘制合成应用和演示数据。先建空目录，再执行 `gradle -Dshots=/absolute/output/directory testDebugUnitTest --rerun-tasks`，把占位目录替换为本机绝对路径。发布前逐张确认内容。
+- **内置动态壁纸**　源码已附带静帧和 20 秒无声循环。要重新生成，准备 C++17 编译器、Bash、含 libx264 的 FFmpeg 和 ffprobe，在独立测试目录中运行 `bash tools/make_ambient.sh`。该脚本使用[程序生成的风景](../tools/make_ambient.cpp)，会覆盖 `home/src/main/assets/` 下的 `aerial-still.jpg` 和 `aerial-flight.mp4`。完整视频应为 1920×1080、24 帧每秒、480 帧。给已安装的桌面换视频请用[本地导入工具](Wallpaper.md)，无需重编译。
 
 ## 自己签名
 
@@ -45,26 +70,28 @@ printf '%s\n' "$OUT"
 
 轻桌面与天气必须同签名。自编译版本不能直接覆盖不同签名的发行版。`deploy.py` 固定核验本仓库此次发布的原始字节，自编译包请在独立环境按[安装说明](Install.md)手工安装。勿为安装自编译版本自动卸载已有应用。
 
-## 核验 v1.0.2
+## 核验 v1.1.0
 
 以下命令以从本仓库可信版本取得的摘要为准。用 `apksigner` 逐个比对签名证书 SHA-256。Android 安装时也会核验签名。
 
 ```sh
 python3 tools/deploy.py fetch
-DIR="$HOME/.cache/vidda-c3s-guide/1.0.2"
-for f in "$DIR"/C3S-*.apk; do
-    apksigner verify --verbose --print-certs "$f" || exit 1
+DIR="$HOME/.cache/vidda-c3s-guide/1.1.0"
+if [ -d apks ]; then DIR=apks; fi
+for app in Weather Live Home; do
+    apksigner verify --verbose --print-certs "$DIR/C3S-$app-1.1.0.apk" || exit 1
 done
 ```
 
-发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.0.2/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
+发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.1.0/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
 
 ## 验证范围
 
-- 发布前在独立源码目录完成构建、Release Lint 和 92 项 JVM 测试，其中桌面 74 项、天气 2 项、直播 16 项。测试覆盖方向键、空应用列表、提示规则、选城、授权边界、空直播清单、导入回退、HTTPS 订阅、换台策略和故障排序。
-- 40 项 Python 测试涵盖发布包边界、摘要和权限检查。两个命令行工具使用模拟 ADB 验证安装、前台检查、默认主屏切换、断线、备份、恢复、包冲突及传送流程。可直接执行本页的 Python 测试命令复核。
-- 演示画面由 Robolectric 测试绘制，无真实用户截图。需要本地重绘时先建空目录，再执行 `gradle -Dshots=/absolute/output/directory testDebugUnitTest --rerun-tasks`。
-- 新包未另做同型号实机验收。真机历史测量单列在 [Results.md](Results.md)。JVM 和模拟 ADB 测试不能证明厂商允许安装、指定 HOME、无障碍正常运行或实际直播性能。
+本次发布在 JDK 17 和 Android SDK 34 上运行全部测试，构建三份 Release APK。Android JVM 测试 139 项通过，含轻桌面 121、轻直播 16、天气 2。17 组独立 Java 检查也已单独执行。Python 测试 81 项通过，包含 FFmpeg 实际转码和模拟设备流程。Release Lint 报告 0 个错误，15 个警告，涉及电视横屏、矢量图尺寸、视图构造、触控可访问性、多语言布局和旧系统备份配置。
+
+- Android JVM 测试覆盖遥控移焦、首排排序、空应用列表、启动过渡、时钟、选城、屏保输入、分类返回、提示规则、空直播清单、导入回退、HTTPS 订阅和换台策略。可在各模块的 `build/reports/tests/testDebugUnitTest/` 查看结果。
+- Python 测试覆盖发行清单、权限边界、只读预演、历史包升级、离线包校验、断线、开机属性和主屏恢复、单机遥控、频道暂存及壁纸、图标导入恢复。模拟 ADB 和模拟 HTTP 响应用于核对命令、状态和失败处理。
+- 社区包没有在同型号设备上单独验收。模拟测试不能证明厂商允许侧载、HOME 生效、首帧顺序、解码表现或实际直播性能。真机历史样本单列在[测试与限制](Results.md)。
 
 ## English build summary
 

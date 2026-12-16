@@ -12,6 +12,7 @@ import android.provider.Settings;
 public final class Main extends Activity {
     private TextView state,note,pause,stop,autoExit,exitNote,returnHome;
     private SharedPreferences prefs;
+    private TextView aerial;
     private float scale;
     private int px(int n){return Math.round(scale*n);}
     private int color(String s){return Color.parseColor(s);}
@@ -142,6 +143,13 @@ public final class Main extends Activity {
         content.addView(new Space(this),box(full,px(48)));
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);content.addView(row,box(full,px(123)));
         returnHome=button(row,"返回桌面",this::finish);
+        aerial=button(row,"",()->{
+            boolean auto=!prefs.getBoolean(Aerial.PREF,true);
+            prefs.edit().putBoolean(Aerial.PREF,auto).apply();
+            aerial.setText(auto?"自动屏保 · 开":"自动屏保 · 关");
+            toast(auto?"主页闲置 1 分钟后进入屏保":"已关闭自动播放，仍可在主页按返回进入屏保");
+        });
+        aerial.setText(prefs.getBoolean(Aerial.PREF,true)?"自动屏保 · 开":"自动屏保 · 关");
         button(row,"系统设置",()->{try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception ex){toast("系统设置无法打开");}});
         pause=button(row,"暂停助手",this::toggle);stop=button(row,"关闭服务",this::remove);
         content.addView(new Space(this),box(full,px(36)));

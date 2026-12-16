@@ -47,7 +47,7 @@ public class WatchHubTest {
     }
     void open(int mask)throws Exception{
         install(mask);
-        bg=Horizon.render();
+        bg=Wallpaper.load(context,null).still;
         assertNotNull(bg);WatchHub.background(bg);
         controller=Robolectric.buildActivity(WatchHub.class).setup().windowFocusChanged(true);
         a=controller.get();root=a.findViewById(android.R.id.content);
@@ -71,6 +71,20 @@ public class WatchHubTest {
             img.compress(Bitmap.CompressFormat.PNG,100,out);
         }
         img.recycle();
+    }
+    @Test public void fullRowFitsSafeAreaWithWideUndistortedCards()throws Exception{
+        open(31);
+        ViewGroup row=(ViewGroup)root.findFocus().getParent();
+        int cards=0,previous=0;
+        for(int i=0;i<row.getChildCount();i++){
+            View card=row.getChildAt(i);
+            if(!card.isShown() || card.getContentDescription()==null)continue;
+            assertTrue(card.getWidth()>card.getHeight());
+            assertTrue(card.getLeft()>=previous+10);
+            assertTrue(card.getLeft()>=100 && card.getRight()<=row.getWidth()-100);
+            previous=card.getRight();cards++;
+        }
+        assertEquals(5,cards);
     }
     @Test public void allFivePublicRoutesAndRemoteBack()throws Exception{
         open(31);
@@ -108,7 +122,7 @@ public class WatchHubTest {
             assertEquals(names[i],selected());press(22);
         }
         assertEquals("频道列表",selected());press(4);assertTrue(a.isFinishing());
-        assertNull(shadowOf(a).getNextStartedActivity());
+        assertOwnHomeOnly();
     }
     @Test public void onlyVerifiedGenresAndKeepSelection()throws Exception{
         open(4);
@@ -145,7 +159,25 @@ public class WatchHubTest {
     }
     @Test public void immediatelyReturningRevokesTheLaunch()throws Exception{
         open(31);press(23);press(4);settle();
-        assertTrue(a.isFinishing());assertNull(shadowOf(a).getNextStartedActivity());
+        assertTrue(a.isFinishing());assertOwnHomeOnly();
+    }
+    void assertOwnHomeOnly(){
+        Intent next=shadowOf(a).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(new ComponentName(context,Home.class),next.getComponent());
+        assertFalse(next.hasCategory(Intent.CATEGORY_HOME));
+        assertEquals(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP,next.getFlags());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void backCallbackRevokesCategoryAndIgnoresRepeatKeys()throws Exception{
+        open(4);
+        press(23);settle();
+        assertEquals("com.hisense.action.category",shadowOf(a).getNextStartedActivity().getAction());
+        assertTrue(SkipService.route.pending(SystemClock.uptimeMillis()));
+        a.onBackPressed();press(4);
+        assertTrue(a.isFinishing());
+        assertFalse(SkipService.route.pending(SystemClock.uptimeMillis()));
+        assertOwnHomeOnly();
     }
     @Test public void lifecycleCancellationAndRepeatedKey()throws Exception{
         open(31);a.dispatchKeyEvent(new KeyEvent(10,130,KeyEvent.ACTION_DOWN,23,2));settle();

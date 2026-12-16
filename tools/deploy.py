@@ -18,7 +18,16 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.2"
+VERSION = "1.1.0"
+VERSION_CODE = 10100
+# Explicitly reviewed releases only. Never infer upgrade eligibility from
+# a lower version name, an arbitrary directory or a package name alone.
+# SHA-256 of each original manifest.json, LF line endings.
+HISTORY = {
+    "1.0.0": (10000, "d0499a47f3e4ba9651489260081e77e92332e3a75b0f4b16f10b4c8bdd13c06b"),
+    "1.0.1": (10001, "89ae06e5c5d7fb3fcc35bffbfa5d7a8641b1552051c584f25a9cf0ebe25b3c4b"),
+    "1.0.2": (10002, "a51d2b52cfc24a5a03e4009e9cf3279a2e3c69c6c26f62faf5293b0ba2e36caa"),
+}
 BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION
 MANIFEST = ROOT / "release" / VERSION / "manifest.json"
@@ -29,30 +38,44 @@ INBOX = "/sdcard/Android/data/" + LIVE + "/files"
 FORMAT = "vidda-guide/install/" + VERSION
 COMPONENT = re.compile(r"[A-Za-z][A-Za-z0-9_.]*/\.?[A-Za-z][A-Za-z0-9_.]*")
 HEX = re.compile("[0-9a-f]{64}")
-# This firmware's boot path asks persist.vt.use_home_pkg which package to show as HOME
-# right after power-on. The HOME role alone is not enough: without the property the
-# vendor launcher still appears first after every reboot. Record the original value
-# and restore it on rollback.
+# Some firmware consults this separately from Android's HOME role. Record the
+# original value and track our own attempted write independently of the role.
 BOOT_PROP = "persist.vt.use_home_pkg"
 PKG_VALUE = re.compile(r"(?:[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*)?")
 
 
-def manifest():
-    data = json.loads(MANIFEST.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
-    require(data["version"] == VERSION and data["certificateSha256"] == CERT and
-            data["versionCode"] == 10002 and len(data["apks"]) == 3, "Unexpected release.")
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def release_entries(raw, version, code):
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys)
+    require(data["version"] == version and data["certificateSha256"] == CERT and
+            data["versionCode"] == code and len(data["apks"]) == 3, "Unexpected release.")
     entries = {e["package"]: e for e in data["apks"]}
     require(set(entries) == set(APPS), "Release app set differs.")
     for pkg, e in entries.items():
         label = pkg.rsplit(".", 1)[-1].title()
-        require(e["file"] == "C3S-" + label + "-" + VERSION + ".apk" and
+        require(e["file"] == "C3S-" + label + "-" + version + ".apk" and
                 1024 < e["bytes"] < 16 * 1024 * 1024 and HEX.fullmatch(e["sha256"]),
                 "Invalid release manifest.")
     return entries
 
 
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
+def manifest():
+    return release_entries(MANIFEST.read_bytes(), VERSION, VERSION_CODE)
+
+
+def known_updates():
+    """Map whole, signed APK digests to their earlier versions, separately by package."""
+    history = {pkg: {} for pkg in APPS}
+    for version, (code, pin) in HISTORY.items():
+        path = ROOT / "release" / version / "manifest.json"
+        raw = path.read_bytes().replace(b"\r\n", b"\n")
+        require(code < VERSION_CODE and sha(raw) == pin, "Untrusted upgrade manifest: " + version)
+        for pkg, e in release_entries(raw, version, code).items():
+            history[pkg][e["sha256"]] = version
+    return history
 
 
 def check_file(f, e):
@@ -69,12 +92,15 @@ class ReleaseRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(folder):
-    folder.mkdir(exist_ok=True, mode=0o700, parents=True)
-    client = urllib.request.build_opener(ReleaseRedirect())
+def fetch(folder, offline=False):
+    if offline:
+        require(folder.is_dir() and not folder.is_symlink(), "Invalid offline APK directory.")
+    else:
+        folder.mkdir(exist_ok=True, mode=0o700, parents=True)
+        client = urllib.request.build_opener(ReleaseRedirect())
     for e in manifest().values():
         dest = folder / e["file"]
-        if not os.path.lexists(dest):
+        if not offline and not os.path.lexists(dest):
             with client.open(BASE + e["file"], timeout=40) as reply:
                 body = reply.read(e["bytes"] + 1)
             require(len(body) == e["bytes"] and sha(body) == e["sha256"], "Download digest mismatch.")
@@ -125,23 +151,32 @@ def packages(adb):
     return result["-u"], result["-e"]
 
 
-def installed(adb, pkg, e, inventory=None):
+def installed_version(adb, pkg, e, inventory=None, history=None):
     known, enabled = inventory or packages(adb)
     if pkg not in known:
-        return False
+        return None
     require(pkg in enabled, "Disabled or retained package. No replacement: " + pkg)
     result = adb.shell("pm", "path", "--user", "0", pkg).strip()
     # Paths come from Android. Never pass an unvalidated device string back into a shell.
     require(re.fullmatch(r"package:/data/app/[A-Za-z0-9_~+=./-]+/base\.apk", result)
             and ".." not in result, "Unsupported split or system installation: " + pkg)
     output = adb.shell("sha256sum", result[8:]).split()
-    require(output and output[0] == e["sha256"], "Different APK present. No overwrite: " + pkg)
-    return True
+    require(output and HEX.fullmatch(output[0]), "Cannot verify installed APK: " + pkg)
+    if output[0] == e["sha256"]:
+        return VERSION
+    previous = history[pkg].get(output[0]) if history is not None else None
+    require(previous, "Unknown, newer or changed APK. No overwrite: " + pkg)
+    return previous
 
 
-def snapshot(adb, entries):
+def installed(adb, pkg, e, inventory=None):
+    # Playback imports, preview, verification and removal only accept the target version.
+    return installed_version(adb, pkg, e, inventory) == VERSION
+
+
+def snapshot(adb, entries, history=None):
     current = packages(adb)
-    return {pkg: installed(adb, pkg, entries[pkg], current) for pkg in APPS}
+    return {pkg: installed_version(adb, pkg, entries[pkg], current, history) for pkg in APPS}
 
 
 def boot_home(adb):
@@ -170,21 +205,35 @@ def private_file(path):
 class InstallLog(Journal):
     @staticmethod
     def validate(d):
-        require(type(d) is dict and set(d) == {"format", "created_utc", "device", "home", "boot", "switch", "apps"}
+        fields = {"format", "created_utc", "device", "home", "boot", "boot_attempted",
+                  "switch", "apps", "before"}
+        require(type(d) is dict and set(d) == fields
                 and type(d["boot"]) is str and PKG_VALUE.fullmatch(d["boot"]) and len(d["boot"]) <= 128
+                and type(d["boot_attempted"]) is bool
+                and (not d["boot_attempted"] or (d["boot"] != HOME and d["switch"] != "original"))
                 and d["format"] == FORMAT and type(d["created_utc"]) is str and type(d["device"]) is dict
                 and d["switch"] in ("original", "changing", "selected", "restoring", "restored")
                 and type(d["apps"]) is dict and set(d["apps"]) == set(APPS)
-                and all(v in ("present", "absent", "installing", "installed", "removing", "removed")
-                        for v in d["apps"].values()), "Invalid installation journal.")
+                and type(d["before"]) is dict and set(d["before"]) == set(APPS),
+                "Invalid installation journal.")
         require(component(d["home"]) == d["home"], "Invalid original HOME.")
+        for pkg, old in d["before"].items():
+            if old is None:
+                phases = ("absent", "installing", "installed", "removing", "removed")
+            elif old == VERSION:
+                phases = ("present",)
+            else:
+                require(old in HISTORY, "Invalid original app version.")
+                phases = ("present", "updating", "updated")
+            require(d["apps"][pkg] in phases, "Installation phase contradicts original ownership.")
 
-    def begin(self, device, home, boot, present):
+    def begin(self, device, home, boot, before):
         self.require_new()
         created = stamp()
         self.data = {"format": FORMAT, "created_utc": created, "device": device.binding(created),
-                     "home": home, "boot": boot, "switch": "original",
-                     "apps": {p: "present" if present[p] else "absent" for p in APPS}}
+                     "home": home, "boot": boot, "boot_attempted": False,
+                     "switch": "original", "before": dict(before),
+                     "apps": {p: "present" if before[p] else "absent" for p in APPS}}
         self.save()
 
     def check(self, device):
@@ -201,32 +250,47 @@ class InstallLog(Journal):
 
 
 def install(adb, device, entries, args):
+    if args.offline:
+        require(args.cache.is_dir() and not args.cache.is_symlink(), "Invalid offline APK directory.")
     for e in entries.values():
         check_file(args.cache / e["file"], e)
     old = resolve(adb)
     boot = boot_home(adb)
-    present = snapshot(adb, entries)
+    history = known_updates()
+    before = snapshot(adb, entries, history)
     for p in APPS:
-        print("KEEP" if present[p] else "INSTALL", p)
+        if before[p] is None:
+            print("INSTALL", p)
+        elif before[p] == VERSION:
+            print("KEEP", p)
+        else:
+            print("UPDATE", p, before[p], "->", VERSION)
+    if any(v in HISTORY for v in before.values()):
+        print("Updates preserve app data. Restore keeps updated packages and cannot downgrade them.")
     if not args.apply:
         print("Preview only. Default HOME and accessibility stay unchanged.")
         return
     require(args.state is not None, "Supply --state with a new private .json path.")
     idle(adb)
     log = InstallLog(private_file(args.state))
-    log.begin(device, old, boot, present)
+    log.begin(device, old, boot, before)
     for pkg in APPS:
-        if present[pkg]:
+        if before[pkg] == VERSION:
             continue
         log.check(identify(adb))
-        require(not installed(adb, pkg, entries[pkg]), "App appeared during installation.")
+        idle(adb)
+        require(installed_version(adb, pkg, entries[pkg], history=history) == before[pkg],
+                "App changed during installation. Inspect the target and journal.")
         apk = args.cache / entries[pkg]["file"]
         check_file(apk, entries[pkg])
-        log.phase("installing", pkg)
-        result = adb.run("install", "--user", "0", str(apk.resolve()))
+        update = before[pkg] is not None
+        log.phase("updating" if update else "installing", pkg)
+        # Only a pinned, older signed APK is eligible for -r. Never pass -d.
+        flags = ("-r",) if update else ()
+        result = adb.run("install", *flags, "--user", "0", str(apk.resolve()))
         require("Success" in result.splitlines() and installed(adb, pkg, entries[pkg]),
                 "Installation incomplete. Check the TV and preview restore.")
-        log.phase("installed", pkg)
+        log.phase("updated" if update else "installed", pkg)
     require(all(snapshot(adb, entries).values()) and resolve(adb) == old,
             "Recheck app and HOME state before continuing.")
     print("Three APKs verified on target. Default HOME unchanged.")
@@ -257,22 +321,36 @@ def set_home(adb, log, target, restoring):
     log.phase("restored" if restoring else "selected")
 
 
+def checked_boot(adb, log):
+    """Refuse third-party changes, including manual selection after install-only."""
+    current = boot_home(adb)
+    require(current == log.data["boot"] or (log.data["boot_attempted"] and current == HOME),
+            "Boot HOME changed outside this deployment. Check the original value on the TV.")
+    return current
+
+
 def select_boot_home(adb, log):
     """Point the firmware's power-on HOME at the community launcher (idempotent)."""
     log.check(identify(adb))
     require(resolve(adb) == LAUNCHER, "Select the community HOME first.")
-    if boot_home(adb) != HOME:
+    if checked_boot(adb, log) != HOME:
+        # Even if ADB loses the reply, recovery can check which value took effect.
+        log.data["boot_attempted"] = True
+        log.save()
         set_boot_home(adb, HOME)
-    print("Boot HOME confirmed: the community launcher starts first after a reboot.")
+    print("Boot HOME property verified. Check the startup input and observe a real reboot separately.")
 
 
 def restore_boot_home(adb, log):
     """Put the recorded original value back if this deployment changed it."""
     original = log.data["boot"]
-    if boot_home(adb) == HOME and original != HOME:
-        log.check(identify(adb))
+    log.check(identify(adb))
+    if checked_boot(adb, log) != original:
         set_boot_home(adb, original)
         print("Original boot HOME property restored.")
+    if log.data["boot_attempted"]:
+        log.data["boot_attempted"] = False
+        log.save()
 
 
 def configure(adb, device, entries, args):
@@ -282,17 +360,31 @@ def configure(adb, device, entries, args):
     old, change = log.data["home"], log.data["switch"]
     current = resolve(adb)
     require(current in {old, LAUNCHER}, "Another launcher is active. Leave it unchanged.")
-    present = snapshot(adb, entries)
-    if args.command == "restore":
-        switch = old != current
-        require(not switch or change in ("changing", "selected", "restoring"),
+    if args.command in ("home", "restore"):
+        checked_boot(adb, log)
+        require(current == old or change in ("changing", "selected", "restoring"),
                 "HOME changed outside this deployment. Choose the original HOME on the TV first.")
+    if args.command == "restore":
+        present = snapshot(adb, entries, known_updates())
+        for pkg, version in present.items():
+            original = log.data["before"][pkg]
+            if original is not None:
+                # A lost ADB response can leave an update at either its original
+                # or target release. Both are owned by the user, never by restore.
+                require(version == VERSION or (
+                    version == original and log.data["apps"][pkg] in ("present", "updating")
+                ), "Pre-existing app missing or changed. Check the target: " + pkg)
+                print("KEEP pre-existing", pkg, version)
+            else:
+                require(version in (None, VERSION), "Different release present. No removal: " + pkg)
+        switch = old != current
         if switch:
             print("RESTORE original HOME first")
-        if boot_home(adb) == HOME and log.data["boot"] != HOME:
+        if checked_boot(adb, log) != log.data["boot"]:
             print("RESTORE original boot HOME property")
-        owned = [p for p in reversed(APPS) if log.data["apps"][p] in ("installed", "installing", "removing")
-                 and present[p]]
+        owned = [p for p in reversed(APPS) if log.data["before"][p] is None
+                 and log.data["apps"][p] in ("installed", "installing", "removing")
+                 and present[p] == VERSION]
         for p in owned:
             print("REMOVE and delete local data" if args.remove_new else "KEEP", p)
         if not args.apply:
@@ -303,25 +395,31 @@ def configure(adb, device, entries, args):
             require(old.split("/")[0] in packages(adb)[1], "Original HOME not enabled.")
             set_home(adb, log, old, True)
         restore_boot_home(adb, log)
+        if log.data["switch"] != "restored":
+            log.phase("restored")
         if args.remove_new:
             for pkg in owned:
                 log.check(identify(adb))
+                idle(adb)
                 require(resolve(adb) == old and not old.startswith(pkg + "/")
+                        and checked_boot(adb, log) == log.data["boot"]
+                        and not (pkg == HOME and boot_home(adb) == HOME)
                         and installed(adb, pkg, entries[pkg]), "Unsafe uninstall. No change.")
                 log.phase("removing", pkg)
                 output = adb.shell("pm", "uninstall", "--user", "0", pkg)
                 require("Success" in output.splitlines() and pkg not in packages(adb)[1],
                         "Uninstall unconfirmed. Check the target.")
                 log.phase("removed", pkg)
-        require(resolve(adb) == old, "Original HOME not confirmed.")
-        print("Original HOME verified.")
+        require(resolve(adb) == old and checked_boot(adb, log) == log.data["boot"],
+                "Original HOME or boot property not confirmed.")
+        print("Original HOME and boot property verified.")
         return
-    require(all(present.values()), "All three verified apps are required.")
+    require(all(snapshot(adb, entries).values()), "All three verified apps are required.")
     if args.command == "verify":
         require(current == (LAUNCHER if change == "selected" else old)
                 and change not in ("changing", "restoring"), "HOME differs from the journal.")
-        if current == LAUNCHER:
-            require(boot_home(adb) == HOME, "Boot HOME property differs. Run home --apply again.")
+        expected_boot = HOME if change == "selected" else log.data["boot"]
+        require(boot_home(adb) == expected_boot, "Boot HOME property differs. Check the journal.")
         print("All three APK digests match. HOME verified:", "community" if current == LAUNCHER else "original")
         return
     if not args.apply:
@@ -338,6 +436,8 @@ def configure(adb, device, entries, args):
             require(foreground(adb), "Open and test the preview first.")
             set_home(adb, log, LAUNCHER, False)
             print("Default HOME confirmed. Test HOME and BACK on the remote.")
+        elif change != "selected":
+            log.phase("selected")
         select_boot_home(adb, log)
 
 
@@ -353,6 +453,7 @@ def stage(adb, entries, args):
     if not args.apply:
         print("Preview only. Will send a local copy to the verified app, with no URL output.")
         return
+    idle(adb)
     dest = INBOX + "/incoming.m3u"
     part = INBOX + "/incoming.part"
     adb.shell("mkdir", "-p", INBOX)
@@ -389,7 +490,12 @@ def arguments(argv):
     args = parser.parse_args(argv)
     if not args.serial and args.command != "fetch":
         parser.error("Specify a single authorized target with -s before the command.")
-    args.cache = (args.cache or CACHE).expanduser()
+    # A bundled apks/ directory selects local-only verification, even if it is
+    # incomplete. An explicit --cache can change the source but never opts in to
+    # network access when running an offline bundle.
+    bundle = ROOT / "apks"
+    args.offline = os.path.lexists(bundle)
+    args.cache = (args.cache or (bundle if args.offline else CACHE)).expanduser()
     return args
 
 
@@ -398,14 +504,16 @@ def main(argv=None):
     try:
         entries = manifest()
         if args.command == "fetch":
-            fetch(args.cache)
+            fetch(args.cache, args.offline)
             return 0
         adb = Adb(args.serial, args.adb or "adb")
         device = identify(adb)
         if args.command == "inspect":
             resolve(adb)
-            present = snapshot(adb, entries)
-            print("C3S / SDK 34 / user 0. HOME resolved. Matching apps:", sum(present.values()))
+            present = snapshot(adb, entries, known_updates())
+            print("C3S / SDK 34 / user 0. HOME resolved. Matching apps:",
+                  sum(v == VERSION for v in present.values()), "Eligible updates:",
+                  sum(v in HISTORY for v in present.values()))
             print("Firmware eligible for separate tuning checks:", device.known_build)
         elif args.command == "install":
             install(adb, device, entries, args)

@@ -2,50 +2,46 @@ package tv.c3s.guide.home;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.os.SystemClock;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 
 /**
- * Direct Boot locked-phase screen of Home: shown from power-on until the user is
- * unlocked, then faded out over the desktop.
- * Pure drawing: the wallpaper is the same procedurally rendered landscape as the
- * desktop (Horizon), so nothing is read from or written to any storage, no network,
- * no settings. If rendering fails it falls back to the desktop's base gradient.
+ * Direct Boot uses only APK assets and the clock supplied by Home. User media,
+ * preferences and network clients must wait until the user is unlocked.
  */
 final class LockedScreen extends View {
-    static final long BREATH_MS=2400;
     private static final String[] DAYS={"周一","周二","周三","周四","周五","周六","周日"};
-    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
+    private final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
     private final Paint text=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-    private final RectF bounds=new RectF(),art=new RectF();
+    private final RectF art=new RectF();
     private final Bitmap scene;
-    private final float scale;
-    private Shader base,shade,glow;
+    private final Typeface numbers=Typeface.create(Typeface.SANS_SERIF,500,false);
+    private final Typeface captions;
+    private Shader shade;
+    private float scale;
     private String clock="",date="";
-    private long motionStart=-1;
-    private boolean preview;
+    private boolean preview,entered;
 
     LockedScreen(Context c){this(c,null);}
-    /** @param reuse an already rendered desktop wallpaper, or null to render one now. */
+    /** Only an unlocked preview may supply an already decoded desktop bitmap. */
     LockedScreen(Context c,Bitmap reuse){
         super(c);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        scale=Math.min(getResources().getDisplayMetrics().widthPixels/1920f,
-            getResources().getDisplayMetrics().heightPixels/1080f);
-        Bitmap b=reuse;
-        if(b==null || b.isRecycled()){
-            b=null;
-            try{b=Horizon.render();}catch(RuntimeException|OutOfMemoryError ignored){}
-        }
-        scene=b;
+        scene=reuse!=null && !reuse.isRecycled()?reuse:bundled(c);
+        captions=UiFont.medium(c);
         text.setTextAlign(Paint.Align.CENTER);
+    }
+    private static Bitmap bundled(Context c){
+        try(java.io.InputStream in=c.getAssets().open(Wallpaper.STILL)){
+            return BitmapFactory.decodeStream(in);
+        }catch(java.io.IOException|RuntimeException|OutOfMemoryError unavailable){return null;}
     }
     boolean hasWallpaper(){return scene!=null && !scene.isRecycled();}
     Bitmap wallpaper(){return hasWallpaper()?scene:null;}
@@ -58,73 +54,47 @@ final class LockedScreen extends View {
         if(hhmm.equals(clock) && d.equals(date))return;
         clock=hhmm;date=d;invalidate();
     }
-    void startMotion(){if(motionStart<0)motionStart=SystemClock.uptimeMillis();invalidate();}
-    void stopMotion(){motionStart=-1;}
 
-    /** 0..1 breathing wave; exposed for tests. */
-    static float breath(long elapsed){
-        long m=elapsed%BREATH_MS;if(m<0)m+=BREATH_MS;
-        double t=m/(double)BREATH_MS;
-        return (float)(0.5-0.5*Math.cos(2*Math.PI*t));
+    // Animate one view property once. Home owns the preview and exit fades.
+    // No frame callback or recurring invalidation while waiting for unlock.
+    void startMotion(){
+        if(preview || entered)return;
+        entered=true;
+        setAlpha(0f);
+        animate().alpha(1f).setDuration(280).setInterpolator(new DecelerateInterpolator()).start();
     }
-    private float px(float n){return n*scale;}
-    private void label(Canvas c,String s,float y,float size,int color,Typeface face,float spacing,float shadow){
-        text.setTypeface(face);text.setTextSize(px(size));text.setLetterSpacing(spacing);
-        text.setColor(color);
-        if(shadow>0)text.setShadowLayer(px(shadow),0,px(2),0x66000000);else text.clearShadowLayer();
-        c.drawText(s,getWidth()/2f,y,text);
-    }
+    void stopMotion(){animate().cancel();}
+    @Override protected void onDetachedFromWindow(){stopMotion();super.onDetachedFromWindow();}
 
-    @Override protected void onSizeChanged(int w,int h,int ow,int oh){
-        bounds.set(0,0,w,h);
-        base=new LinearGradient(0,0,w,h,new int[]{0xff18314b,0xff0b1425,0xff101527},new float[]{0,.6f,1},Shader.TileMode.CLAMP);
-        // Same top/bottom shading the normal desktop lays over the wallpaper.
-        shade=new LinearGradient(0,0,0,h,new int[]{0x21030a16,0x00030a16,0x00030a16,0x9b030a16,0xda030a16},
-            new float[]{0,.23f,.49f,.79f,1},Shader.TileMode.CLAMP);
-        // Soft central dimming so the clock stays readable over the bright sunset.
-        glow=new RadialGradient(w/2f,h*0.47f,Math.max(1f,w*0.40f),new int[]{0x80030a16,0x40030a16,0x00030a16},
-            new float[]{0,.55f,1},Shader.TileMode.CLAMP);
-        if(scene!=null){
-            // Center-crop like the desktop backdrop.
-            float s=Math.max(w/(float)scene.getWidth(),h/(float)scene.getHeight());
-            float dw=scene.getWidth()*s,dh=scene.getHeight()*s;
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        if(w<=0 || h<=0)return;
+        scale=Math.min(w/1920f,h/1080f);
+        shade=new LinearGradient(0,0,0,h,
+            new int[]{0x39030e1e,0x66030e1e,0x03030e1e,0x03030e1e,0x4a030e1e},
+            new float[]{0,.30f,.54f,.74f,1},Shader.TileMode.CLAMP);
+        if(hasWallpaper()){
+            float fit=Math.max(w/(float)scene.getWidth(),h/(float)scene.getHeight());
+            float dw=scene.getWidth()*fit,dh=scene.getHeight()*fit;
             art.set((w-dw)/2f,(h-dh)/2f,(w+dw)/2f,(h+dh)/2f);
         }
     }
-
-    @Override protected void onDraw(Canvas c){
-        int w=getWidth(),h=getHeight();
-        if(w<=0 || h<=0)return;
-        p.setShader(null);p.setColor(0xffffffff);
-        if(hasWallpaper())c.drawBitmap(scene,null,art,p);
-        else{p.setShader(base);c.drawRect(bounds,p);}
-        p.setShader(shade);c.drawRect(bounds,p);
-        p.setShader(glow);c.drawRect(bounds,p);
-        p.setShader(null);
-
-        float cx=w/2f;
-        // Accent hairline above the clock, in the theme accent #7DE4C1.
-        p.setColor(0xff7de4c1);p.setAlpha(0xd0);p.setStrokeWidth(Math.max(1f,px(3)));p.setStrokeCap(Paint.Cap.ROUND);
-        c.drawLine(cx-px(36),h*0.285f,cx+px(36),h*0.285f,p);
-        p.setAlpha(255);
-
-        label(c,clock,h*0.505f,176,0xfff8faff,Typeface.create("sans-serif-light",Typeface.NORMAL),-.045f,14);
-        label(c,date,h*0.575f,38,0xeff4f7ff,Typeface.create("sans-serif",Typeface.NORMAL),.04f,8);
-
-        long elapsed=motionStart<0?0:SystemClock.uptimeMillis()-motionStart;
-        float dotY=h*0.672f,gap=px(30),r=px(7);
-        for(int i=0;i<3;i++){
-            float local=breath(elapsed-i*260L);
-            p.setColor(0xffcfe3f2);
-            p.setAlpha(Math.round(70+150*local));
-            c.drawCircle(cx+(i-1)*gap,dotY,r*(0.82f+0.18f*local),p);
-        }
-        p.setAlpha(255);
-        label(c,preview?"预览 · 按任意键返回":"正在启动",h*0.732f,26,
-            0xffcedae9,Typeface.create("sans-serif",Typeface.NORMAL),.22f,6);
-        label(c,"轻桌面",h*0.925f,28,0xb0dbe6f2,Typeface.create("sans-serif",Typeface.NORMAL),.36f,6);
-
-        if(motionStart>=0 && isAttachedToWindow())postInvalidateOnAnimation();
+    private void label(Canvas c,String value,float y,float size,Typeface face,float spacing,int color){
+        text.setTypeface(face);
+        text.setTextSize(size*scale);
+        text.setLetterSpacing(spacing);
+        text.setColor(color);
+        text.setShadowLayer(size*.12f*scale,0,2*scale,0x55000a14);
+        c.drawText(value,getWidth()*.5f,getHeight()*y,text);
     }
-    @Override protected void onDetachedFromWindow(){stopMotion();super.onDetachedFromWindow();}
+    @Override protected void onDraw(Canvas c){
+        if(scale<=0)return;
+        paint.setShader(null);
+        if(hasWallpaper())c.drawBitmap(scene,null,art,paint);
+        else c.drawColor(0xff182d47);
+        paint.setShader(shade);c.drawRect(0,0,getWidth(),getHeight(),paint);
+        // Keep the horizon open. Only previews have an instruction at the bottom.
+        label(c,date,.192f,38,captions,.018f,0xeff4f8ff);
+        label(c,clock,.355f,176,numbers,-.045f,0xfffafcff);
+        if(preview)label(c,"预览 · 按任意键返回",.913f,28,captions,.015f,0xeff4f8ff);
+    }
 }

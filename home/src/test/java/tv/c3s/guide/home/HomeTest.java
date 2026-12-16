@@ -32,9 +32,6 @@ public class HomeTest {
     Home a;View root;
     ActivityController<Home> controller;
     static final int UP=19,DOWN=20,LEFT=21,RIGHT=22,OK=23,BACK=4;
-    static final int[] first={0xfff5f7ff,0xff08ca70,0xffff7696,0xffffa119,0xfffefeff};
-    static final int[] second={0xffe4ebf7,0xff1787a8,0xffee4676,0xffec5417,0xffdeecff};
-    static final int[] ink={0xff123a5b,0xffffffff,0xffffffff,0xffffffff,0xff1469bf};
     static Object value(Object o,String name)throws Exception{
         Field field=o.getClass().getDeclaredField(name);field.setAccessible(true);return field.get(o);
     }
@@ -89,25 +86,146 @@ public class HomeTest {
         assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code)));
         assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code)));
     }
-    // Demo-only banners. Real installations rasterize banners from the installed packages.
-    private void demoArt()throws Exception{
-        List<?> cards=(List<?>)value(a,"favorites");
-        for(int i=0;i<5;i++){
-            Bitmap b=Bitmap.createBitmap(352,198,Bitmap.Config.ARGB_8888);
-            Canvas c=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setShader(new LinearGradient(25,6,331,198,first[i],second[i],Shader.TileMode.CLAMP));
-            c.drawRoundRect(0,0,352,198,27,27,p);p.setShader(null);p.setColor(ink[i]);
-            p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(42);p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(Library.NAMES[i],176,114,p);
-            Object tile=cards.get(i);
-            var picture=tile.getClass().getDeclaredMethod("picture",Bitmap.class);
-            picture.setAccessible(true);picture.invoke(tile,b);
+    // Original, synthetic artwork for documentation only. All dimensions are card-local.
+    private static final class PreviewTile {
+        static final String[] NAMES={"影院","音乐","相册","电台","调节","夜读","天气","书架","直播","文件","云盘"};
+        static final int[][] COLORS={
+            {0xff28c1f6,0xff1764de,0xff1932a5},{0xffff946a,0xfffa465f,0xffc31a57},
+            {0xfffffbf2,0xfff3ece6,0xffd4dcee},{0xffb38afa,0xff7951d5,0xff4838ad},
+            {0xff5ad8c4,0xff199f9e,0xff0e637c},{0xff6984ae,0xff425380,0xff27345e},
+            {0xfff8ba79,0xffe08856,0xffc76352},{0xff7fc3bf,0xff398b91,0xff26677b},
+            {0xff9a9ad5,0xff696ab1,0xff485491},{0xff77b9de,0xff418bc3,0xff2c639c},
+            {0xff78c5ae,0xff4d9c8c,0xff306d78}
+        };
+        final Bitmap bitmap=Bitmap.createBitmap(504,296,Bitmap.Config.ARGB_8888);
+        final Canvas c=new Canvas(bitmap);
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        PreviewTile(int id,int palette){
+            c.scale(2,2);
+            p.setShader(new LinearGradient(70,-35,180,173,COLORS[palette],null,Shader.TileMode.CLAMP));
+            c.drawPaint(p);
+            p.setShader(new RadialGradient(77,4,137,0x44ffffff,0x00ffffff,Shader.TileMode.CLAMP));
+            c.drawPaint(p);
+            c.translate(126,74);
+            raised();
+            switch(id){
+                case 0: cinema();break;
+                case 1:
+                    int[] bars={12,23,34,19,29,16,9};
+                    for(int i=0;i<bars.length;i++){
+                        float x=(i-3)*13;
+                        c.drawRoundRect(x-4.5f,-bars[i],x+4.5f,bars[i],5,5,p);
+                    }
+                    break;
+                case 2: photos();break;
+                case 3:
+                    c.drawRoundRect(-14,-37,14,9,14,14,p);
+                    p.setStrokeWidth(6);p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
+                    c.drawArc(-24,-28,24,20,0,180,false,p);
+                    c.drawLine(0,20,0,33,p);c.drawLine(-13,34,13,34,p);
+                    for(int side:new int[]{-1,1}){
+                        c.save();c.scale(side,1);
+                        c.drawArc(-31,-43,31,19,-20,40,false,p);
+                        c.drawArc(-43,-55,43,31,-24,48,false,p);
+                        c.restore();
+                    }
+                    break;
+                case 4:
+                    for(int row=-1;row<=1;row++){
+                        int y=row*24,x=row==0?19:row==-1?-14:-6;
+                        flat(0x80093456);c.drawRoundRect(-41,y-3,41,y+3,3,3,p);
+                        raised();c.drawCircle(x,y,10,p);
+                    }
+                    break;
+                case 5:
+                    Path moon=new Path(),cut=new Path();
+                    moon.addCircle(-3,0,33,Path.Direction.CW);
+                    cut.addCircle(11,-13,30,Path.Direction.CW);
+                    moon.op(cut,Path.Op.DIFFERENCE);c.drawPath(moon,p);
+                    c.drawCircle(20,-20,6,p);c.drawCircle(35,-3,3,p);
+                    break;
+                case 6:
+                    c.drawCircle(0,0,20,p);
+                    for(int i=0;i<8;i++){c.drawRoundRect(-3,-38,3,-27,3,3,p);c.rotate(45);}
+                    break;
+                case 7:
+                    for(int i=0;i<3;i++)c.drawRoundRect(-34+i*18,-28,-21+i*18,28,4,4,p);
+                    c.rotate(-18,34,28);c.drawRoundRect(22,-25,35,28,4,4,p);
+                    break;
+                case 8:
+                    c.drawCircle(0,0,9,p);
+                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(6);p.setStrokeCap(Paint.Cap.ROUND);
+                    for(int r:new int[]{22,37})for(int start:new int[]{-46,134})c.drawArc(-r,-r,r,r,start,92,false,p);
+                    break;
+                case 9:
+                    c.drawRoundRect(-39,-29,-4,-1,7,7,p);
+                    c.drawRoundRect(-39,-20,39,29,7,7,p);break;
+                case 10:
+                    Path cloud=new Path();
+                    cloud.addCircle(-21,6,19,Path.Direction.CW);
+                    cloud.addCircle(2,-3,26,Path.Direction.CW);
+                    cloud.addCircle(25,10,15,Path.Direction.CW);
+                    cloud.addRect(-21,0,25,25,Path.Direction.CW);c.drawPath(cloud,p);break;
+            }
+        }
+        void flat(int color){p.clearShadowLayer();p.setShader(null);p.setColor(color);}
+        void raised(){
+            p.setColor(Color.WHITE);
+            p.setShader(new LinearGradient(0,-28,0,36,0xffffffff,0xffe5effe,Shader.TileMode.CLAMP));
+            p.setShadowLayer(5,0,3,0x46082854);
+        }
+        void cinema(){
+            // The play triangle is a window into the blue beneath the clapperboard.
+            Path body=new Path();body.setFillType(Path.FillType.EVEN_ODD);
+            body.addRoundRect(-40,-11,40,35,8,8,Path.Direction.CW);
+            body.moveTo(-8,2);body.quadTo(-8,-2,-4,0);body.lineTo(14,10);
+            body.quadTo(18,12,14,14);body.lineTo(-4,24);body.quadTo(-8,26,-8,22);body.close();
+            c.drawPath(body,p);
+            c.rotate(-10,-40,-16);
+            c.drawRoundRect(-40,-30,40,-16,4,4,p);
+            flat(0xff328be9);c.skew(-.55f,0);
+            for(int i=-42;i<=7;i+=19)c.drawRect(i,-30,i+9,-16,p);
+        }
+        void photos(){
+            c.save();c.rotate(-12);c.drawRoundRect(-44,-30,32,25,7,7,p);
+            flat(0xff7794c1);c.drawRoundRect(-39,-25,27,20,4,4,p);c.restore();
+            c.rotate(8);raised();c.drawRoundRect(-34,-26,44,32,7,7,p);
+            flat(0xff90d7fa);c.drawRoundRect(-29,-21,39,27,4,4,p);
+            flat(0xffffed9a);c.drawCircle(22,-8,7,p);
+            Path ridge=new Path();
+            ridge.moveTo(-29,13);ridge.lineTo(-9,-8);ridge.lineTo(26,26);ridge.lineTo(-29,26);ridge.close();
+            flat(0xff25839c);c.drawPath(ridge,p);
+            ridge.rewind();ridge.moveTo(-29,22);ridge.cubicTo(-5,23,15,-1,39,4);
+            ridge.lineTo(39,23);ridge.quadTo(39,27,35,27);ridge.lineTo(-25,27);
+            ridge.quadTo(-29,27,-29,23);ridge.close();flat(0xff35ba94);c.drawPath(ridge,p);
         }
     }
+    static void demoBanners(Home owner)throws Exception{
+        for(String group:new String[]{"favorites","more"}){
+            List<?> pool=(List<?>)value(owner,group);
+            for(int i=0;i<pool.size();i++){
+                Object tile=pool.get(i);
+                Library.Tile item=(Library.Tile)value(tile,"item");
+                if(item==null)continue;
+                int index=Library.index(item.pkg);
+                if(index<0)index=Library.PRIMARY.length+i;
+                int id=index%PreviewTile.NAMES.length;
+                int palette=index<11 || id==2?id:5+(index*5)%6;
+                PreviewTile demo=new PreviewTile(id,palette);
+                // Keep the actual package, launch target and accessibility assertions intact.
+                Field label=tile.getClass().getDeclaredField("label");
+                label.setAccessible(true);label.set(tile,PreviewTile.NAMES[id]);
+                var picture=tile.getClass().getDeclaredMethod("picture",Bitmap.class);
+                picture.setAccessible(true);picture.invoke(tile,demo.bitmap);
+            }
+        }
+    }
+    private void demoArt()throws Exception{demoBanners(a);}
     private void capture(String name)throws Exception{
         waitForUI(240);
         String shots=System.getProperty("shots");
         if(shots==null)return;
+        demoBanners(a);
         Bitmap b=Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         try(FileOutputStream out=new FileOutputStream(new File(shots,name+".png"))){
@@ -116,7 +234,8 @@ public class HomeTest {
         b.recycle();
     }
     @Test public void documentationPreviewWithSyntheticAppsAndClock()throws Exception{
-        open(demo("云海市",2,true));demoArt();waitForUI(240);
+        app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);
+        open(demo("云海市",2,true),false);waitForUI(450);demoArt();
         ((TextView)value(a,"clock")).setText("20:30");
         ((TextView)value(a,"day")).setText("5月1日  周五");
         root.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),
@@ -130,6 +249,43 @@ public class HomeTest {
             sample.compress(Bitmap.CompressFormat.PNG,100,out);
         }
         sample.recycle();
+    }
+    @Test public void backStartsSaverWithoutOpeningTheSelectedTile()throws Exception{
+        open(null,false);waitForUI(750);
+        Aerial flight=(Aerial)value(a,"flight");
+        flight.asset(null,true); // Intent and gesture handling only, no decoder used.
+        press(RIGHT);
+        press(BACK);assertTrue(flight.showing());assertEquals(1,value(a,"focus"));
+        assertTrue(a.dispatchKeyEvent(new KeyEvent(0,0,KeyEvent.ACTION_DOWN,BACK,2)));
+        assertTrue(flight.showing());press(OK);assertFalse(flight.showing());
+        assertNull(shadowOf(a).getNextStartedActivity());assertEquals(1,value(a,"focus"));
+        a.onBackPressed();assertTrue(flight.showing());
+        a.onBackPressed();assertFalse(flight.showing());
+        press(DOWN);press(BACK);assertFalse(flight.showing());assertEquals(0,value(a,"page"));
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,OK));
+        press(BACK);
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,OK));
+        assertNull(shadowOf(a).getNextStartedActivity());assertFalse(flight.showing());
+        a.onWindowFocusChanged(false);a.onWindowFocusChanged(true);press(BACK);
+        assertFalse("Never start the saver on the exit key of another app",flight.showing());
+    }
+    @Test public void clockPickerIsModalAndCancelRestoresWeight()throws Exception{
+        open(demo("云海市",2,true));
+        TextView time=(TextView)value(a,"clock");
+        assertEquals(500,time.getTypeface().getWeight());
+        press(UP);press(OK);press(LEFT);
+        ClockPanel panel=(ClockPanel)value(a,"clockPanel");
+        assertFalse((boolean)value(a,"expanded"));assertTrue(panel.isOpen());
+        press(RIGHT);assertEquals(600,time.getTypeface().getWeight());
+        press(UP);press(DOWN);assertEquals(-5,value(a,"focus"));
+        assertFalse(((Aerial)value(a,"flight")).showing());
+        capture("clock-picker");press(BACK);
+        assertFalse(panel.isOpen());assertEquals(500,time.getTypeface().getWeight());
+        press(LEFT);press(LEFT);press(OK);assertFalse(panel.isOpen());
+        assertEquals(400,time.getTypeface().getWeight());assertEquals(false,value(a,"expanded"));
+        press(LEFT);press(RIGHT);controller.pause();
+        assertFalse(panel.isOpen());assertEquals(400,time.getTypeface().getWeight());
+        ctx.getSharedPreferences("clock_style",0).edit().clear().commit();
     }
     @Test public void weatherFocusDetailsAndReturn()throws Exception{
         open(demo("云海市",2,true));demoArt();
@@ -158,8 +314,8 @@ public class HomeTest {
             new ComponentName(a,SkipService.class).flattenToString());
         assertTrue(Startup.granted(a));assertNull(SkipService.running);
         for(int i=0;i<50;i++){
-            for(int n=0;n<4;n++){press(RIGHT);assertEquals(n+1,value(a,"focus"));}
-            for(int n=3;n>=0;n--){press(LEFT);assertEquals(n,value(a,"focus"));}
+            for(int n=0;n<5;n++){press(RIGHT);assertEquals(n+1,value(a,"focus"));}
+            for(int n=4;n>=0;n--){press(LEFT);assertEquals(n,value(a,"focus"));}
         }
         assertFalse(root.findFocus() instanceof ViewGroup);
         assertEquals(1f,root.findFocus().getScaleX(),0f);
@@ -175,6 +331,51 @@ public class HomeTest {
         controller.pause();waitForUI(3000);
         assertFalse((boolean)value(value(a,"climate"),"visible"));
         assertNull(value(value(a,"climate"),"current"));
+    }
+    @Test public void libraryOpensEighteenTilesAndHidesAllRowsOnReturn()throws Exception{
+        app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);
+        open(demo("云海市",2,true),false);
+        waitForUI(1900);demoArt();
+        ((TextView)value(a,"clock")).setText("20:30");
+        ((TextView)value(a,"day")).setText("5月1日  周五");
+        ViewGroup layer=(ViewGroup)value(a,"moreLayer");
+        assertEquals(View.INVISIBLE,layer.getVisibility());
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,layer.getDescendantFocusability());
+        List<?> more=(List<?>)value(a,"more");
+        assertTrue(more.size()>=6);
+        View firstTile=(View)more.get(0);
+        int[] pos=new int[2];
+        firstTile.getLocationInWindow(pos);
+        int parked=pos[1];
+        assertTrue("the library must be below the screen",parked>=root.getHeight());
+        for(int i=0;i<5;i++)press(RIGHT);
+        assertEquals(5,value(a,"focus"));assertEquals(5,value(a,"firstCount"));
+        assertEquals("应用库",root.findFocus().getContentDescription());
+        assertSame(value(a,"libraryCard"),root.findFocus());
+        capture("home-sixth");
+        press(OK);assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
+        assertNull(shadowOf(a).getNextStartedActivity());
+        waitForUI(550);
+        assertEquals(View.VISIBLE,layer.getVisibility());
+        assertSame(firstTile,root.findFocus());
+        assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS,layer.getDescendantFocusability());
+        firstTile.getLocationInWindow(pos);
+        assertTrue(pos[1]>0 && pos[1]+firstTile.getHeight()<root.getHeight());
+        List<?> grid=(List<?>)value(a,"cards");
+        assertEquals(18,grid.size());
+        for(int i=0;i<grid.size();i++){
+            View v=(View)grid.get(i);
+            assertEquals(View.VISIBLE,v.getVisibility());
+            assertEquals(((View)grid.get(i%6)).getLeft(),v.getLeft());
+            assertEquals(((View)grid.get(i-i%6)).getTop(),v.getTop());
+            if(i%6!=0)assertTrue(v.getLeft()>((View)grid.get(i-1)).getLeft());
+            if(i>=6)assertTrue(v.getTop()>((View)grid.get(i-6)).getTop());
+        }
+        capture("home-grid");
+        press(BACK);waitForUI(550);
+        assertEquals(0,value(a,"page"));assertEquals(5,((List<?>)value(a,"cards")).size());
+        firstTile.getLocationInWindow(pos);
+        assertEquals(View.INVISIBLE,layer.getVisibility());assertEquals(parked,pos[1]);assertEquals(1,value(a,"fullQueries"));
     }
     @Test public void leanbackLaunchAndMorePages()throws Exception{
         open(demo("云海市",0,false));demoArt();capture("home-night");
@@ -207,7 +408,7 @@ public class HomeTest {
         open(null,false);
         assertEquals(View.GONE,tool(1).getVisibility());
         assertTrue(tool(0).getLeft()>tool(1).getWidth());
-        assertEquals(1526,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
+        assertEquals(1587,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
         press(RIGHT);press(RIGHT);press(UP);
         assertSame(tool(0),root.findFocus());
         press(RIGHT);assertSame(tool(2),root.findFocus());
@@ -224,7 +425,7 @@ public class HomeTest {
         press(RIGHT);assertSame(tool(2),root.findFocus());
         changeMarket(true);
         assertSame(tool(2),root.findFocus());
-        assertEquals(1417,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
+        assertEquals(1503,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
         press(LEFT);assertSame(tool(1),root.findFocus());
         press(OK);
         Intent launch=shadowOf(a).getNextStartedActivity();
@@ -233,7 +434,11 @@ public class HomeTest {
     }
     @Test public void marketDisappearsFromVisibleGridWithoutStealingSelectionOnReturn()throws Exception{
         open(null);
-        press(DOWN);press(DOWN);press(DOWN);
+        int slot=Library.PRIMARY.length-(int)value(a,"firstCount");
+        press(DOWN);
+        for(int i=0;i<slot/6;i++)press(DOWN);
+        for(int i=0;i<slot%6;i++)press(RIGHT);
+        assertEquals(slot,value(a,"focus"));
         assertEquals("当贝市场",root.findFocus().getContentDescription());
         changeMarket(false);
         assertEquals(1,value(a,"page"));
@@ -243,7 +448,12 @@ public class HomeTest {
             assertNotEquals("当贝市场",((View)card).getContentDescription());
         changeMarket(true);
         assertEquals(neighbor,root.findFocus().getContentDescription());
-        press(LEFT);assertEquals("当贝市场",root.findFocus().getContentDescription());
+        assertEquals(slot+1,value(a,"focus"));
+        if(slot%6==5){
+            // The selected neighbour moved to the first column of the next row.
+            press(UP);for(int i=0;i<5;i++)press(RIGHT);
+        }else press(LEFT);
+        assertEquals("当贝市场",root.findFocus().getContentDescription());
     }
     @Test public void offlineDoesNotBlockKeysOrFakeTemperature()throws Exception{
         open(null);demoArt();waitForUI(3800);
@@ -330,10 +540,10 @@ public class HomeTest {
         for(int i=0;i<3;i++)press(DOWN);
         assertEquals(2,value(a,"page"));assertEquals(0,value(a,"focus"));
         replace.invoke(a,fewer,value(a,"origins"));
-        assertEquals(1,value(a,"page"));assertEquals(14,value(a,"focus"));
-        assertEquals(all.get(20).name,root.findFocus().getContentDescription());
+        assertEquals(1,value(a,"page"));assertEquals(17,value(a,"focus"));
+        assertEquals(all.get(23).name,root.findFocus().getContentDescription());
         press(OK);
-        assertEquals(all.get(20).pkg,shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
+        assertEquals(all.get(23).pkg,shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
     }
     @Test public void staleDecodeStopsBeforeUploadOnPageChangeAndPause()throws Exception{
         open(null);
@@ -383,7 +593,7 @@ public class HomeTest {
     @Test public void trimAndRefocusDoNotKeepStaleImages()throws Exception{
         open(null);waitForUI(2200);
         var more=(List<?>)value(a,"more");
-        assertFalse(more.isEmpty());
+        assertEquals(18,more.size());
         a.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW);
         for(Object card:more)assertNull(value(card,"image"));
         waitForUI(600);
@@ -398,12 +608,14 @@ public class HomeTest {
         app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);
         open(demo("云海市",2,true),false);demoArt();
         for(Object t:(List<?>)value(a,"tiles"))assertNotEquals(Library.STOCK,((Library.Tile)t).pkg);
-        assertTrue(tool(4).getWidth()>tool(4).getHeight()*1.8f);
+        assertEquals(tool(4).getWidth(),tool(4).getHeight());
+        assertEquals(0f,((View)value(tool(4),"label")).getAlpha(),.001f);
         assertTrue(tool(4).getLeft()>tool(0).getRight());
         assertTrue(tool(4).getRight()<tool(2).getLeft());
         capture("watch-idle");
         press(RIGHT);press(RIGHT);press(UP);assertSame(tool(4),root.findFocus());
         assertEquals("影视直达",root.findFocus().getContentDescription());
+        assertEquals(1f,((View)value(tool(4),"label")).getAlpha(),.001f);
         press(LEFT);assertSame(tool(0),root.findFocus());
         press(RIGHT);press(RIGHT);assertSame(tool(2),root.findFocus());
         press(LEFT);press(DOWN);assertEquals(2,value(a,"focus"));press(UP);

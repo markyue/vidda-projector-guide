@@ -1,14 +1,15 @@
 plugins { id("com.android.application") }
 
 android {
+    buildTypes.named("release") { vcsInfo.include = false }
     namespace = "tv.c3s.guide.live"
     compileSdk = 34
     defaultConfig {
         applicationId = "tv.c3s.guide.live"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10002
-        versionName = "1.0.2"
+        versionCode = 10100
+        versionName = "1.1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -8,6 +8,15 @@ public final class VodRouteTest {
     static void ok(boolean b,String what){n++;if(!b)throw new AssertionError(what);}
     public static void main(String[] a){
         // Cold start: Category 1.9s, loader 4.1s, vendor launcher 5.1s.
+        VodRoute delayed=new VodRoute();delayed.begin(2,100);
+        eq(VodRoute.REDIRECT,delayed.window(P,L,3200),"first launcher event");
+        eq(VodRoute.NONE,delayed.window(P,L,4050),"second launcher event has no new budget");
+        ok(delayed.awaiting(4051) && delayed.claim(4210),"late root can deliver existing action");
+        ok(!delayed.claim(4211) && !delayed.awaiting(4212),"only once");
+        delayed.begin(2,5000);
+        ok(!delayed.awaiting(5100),"previous generation forgotten");
+        delayed.window(P,L,5200);delayed.window(P,"example.LoginActivity",5400);
+        ok(!delayed.claim(5500),"an unrelated window cancels the request");
         VodRoute r=new VodRoute();r.begin(2,0);
         eq(0,r.window(P,CAT,1900),"category");eq(0,r.window(P,LOAD,4100),"loader");
         eq(VodRoute.REDIRECT,r.window(P,L,5100),"cold bounce is re-dispatched");
@@ -68,6 +77,36 @@ public final class VodRouteTest {
         eq(1,u.redirects(),"one redirect");
         // Explicit end (our Home resumed).
         VodRoute e=new VodRoute();e.begin(2,0);e.end();eq(0,e.window(P,L,100),"ended by Home");
+        // Returned less than 1.5 s after a cold retry. A known category page
+        // has appeared, so Back cannot count as another duplicate bounce.
+        VodRoute fast=new VodRoute();fast.begin(2,100);
+        eq(VodRoute.REDIRECT,fast.window(P,L,4200),"cold vendor launcher");
+        eq(0,fast.window(P,VodRoute.FILTER,4400),"old page before re-entry");
+        ok(fast.pending(4401),"old page does not count as landing");
+        eq(0,fast.window(P,CAT,4560),"category re-entered");
+        eq(0,fast.window(P,VodRoute.FILTER,4840),"filter page landed");
+        ok(!fast.pending(4841) && !fast.recentRedirect(4841),"no more replays after landing");
+        eq(VodRoute.HOME,fast.window(P,VodRoute.LAUNCHER_IMPL,4850),"immediate Back exits to selected Home");
+        eq(0,fast.window(P,L,4860),"Back is one shot");
+        VodRoute warm=new VodRoute();warm.begin(4,100);
+        eq(0,warm.window(P,CAT,300),"warm category");
+        eq(0,warm.window(P,LOAD,600),"warm first page");
+        eq(VodRoute.HOME,warm.window(P,L,800),"immediate warm Back");
+        // Re-selecting the same item is still a new request.
+        int old=warm.generation();warm.begin(4,1200);
+        ok(warm.generation()!=old && !warm.accepts(1199) && warm.accepts(1200),"ignore stale callback or event");
+        old=warm.generation();warm.begin(4,1500);
+        ok(warm.generation()!=old,"same category starts a new generation");
+        for(String page:new String[]{"com.example.LoginActivity","com.example.VideoPlayerActivity",
+                "com.example.BillingActivity","com.example.LauncherActivity"}){
+            warm.begin(2,0);warm.window(P,CAT,100);
+            eq(0,warm.window(P,page,400),"unrelated activity left alone");
+            eq(0,warm.window(P,L,500),"no category action after unrelated activity");
+        }
+        ok(VodRoute.sameWindow(7,7,P),"verified active window");
+        ok(!VodRoute.sameWindow(7,8,P) && !VodRoute.sameWindow(-1,-1,P)
+            && !VodRoute.sameWindow(7,7,"other.app") && !VodRoute.sameWindow(7,7,null),
+            "stale, missing and unrelated windows ignored");
         System.out.println("VodRouteTest "+n+" checks ok");
     }
 }

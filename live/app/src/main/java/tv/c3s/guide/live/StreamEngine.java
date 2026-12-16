@@ -90,7 +90,7 @@ final class StreamEngine implements Player.Listener, AnalyticsListener {
     StreamEngine(Context ctx, SurfaceView surface, Screen host, boolean silent,Networks.Session path){
         network=path;screen=host;
         DefaultHttpDataSource.Factory web=new DefaultHttpDataSource.Factory()
-                .setUserAgent("C3S-Live/1.0.2 (Android TV)").setConnectTimeoutMs(3700)
+                .setUserAgent("C3S-Live/1.1.0 (Android TV)").setConnectTimeoutMs(3700)
                 .setReadTimeoutMs(5200).setAllowCrossProtocolRedirects(false);
         DefaultLoadErrorHandlingPolicy policy=new DefaultLoadErrorHandlingPolicy(1);
         hls=new HlsMediaSource.Factory(web).setAllowChunklessPreparation(true).setLoadErrorHandlingPolicy(policy);

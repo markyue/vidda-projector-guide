@@ -58,7 +58,7 @@ final class WeatherFetch {
             int left=check();
             c.setUseCaches(false);
             c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent","C3S-Weather/1.0.2");
+            c.setRequestProperty("User-Agent","C3S-Weather/1.1.0");
             c.setRequestProperty("Accept","application/json");
             c.setRequestProperty("Accept-Encoding","identity");
             c.setConnectTimeout(Math.min(3200,left));

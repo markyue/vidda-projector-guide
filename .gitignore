@@ -30,3 +30,5 @@ state/
 backups/
 captures/
 incoming.*
+
+!home/src/main/assets/OFL.txt

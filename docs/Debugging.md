@@ -1,237 +1,216 @@
-# 调试权限与遥控器操作（给智能体的逐步手册）
+# 从实体遥控器到授权调试
 
-[首页](../README.md) · [智能体部署流程](../AGENTS.md) · [安装与恢复](Install.md) · [English summary](#english-summary)
+[首页](../README.md) · [智能体操作顺序](../AGENTS.md) · [安装与恢复](Install.md) · [English summary](#english-summary)
 
-本文把“怎么连上投影仪”和“怎么用命令代替遥控器”写成可以照抄的步骤。**每一步做完都要核对结果再做下一步。** 菜单名称以设备实际显示为准，不同固件可能略有差异；找不到某一项时停下来问机主，不要猜。
+本页适用于机主本人或受其委托、能在同一可信局域网操作的智能体。局域网遥控可以请求显示设置页。要安装软件和更换主屏，机主还需在投影端打开调试并完成 Android 授权。**有 IP 不代表有调试权限。**
 
-文中所有尖括号都是占位符，必须换成机主当场告诉你的值：
+## 0. 准备工作
 
-| 占位符 | 含义 | 从哪里来 |
-| --- | --- | --- |
-| `<投影仪IP>` | 投影仪在局域网里的地址 | 机主在电视上的网络设置里读出来告诉你（见 1.3） |
-| `<调试端口>` | 无线调试页显示的连接端口；旧式网络调试固定是 `5555` | 电视屏幕 |
-| `<配对端口>`、`<配对码>` | 无线调试“使用配对码配对”弹窗里的端口和 6 位数字 | 电视屏幕 |
-| `<目标>` | 连接成功后 `adb devices` 里列出的那一项，如 `<投影仪IP>:<调试端口>` | 电脑终端 |
-
-> 安全底线：只连机主指定、本人拥有或管理的那一台。**禁止扫描局域网、猜 IP、自动接受配对、复制别人的调试密钥。** 调试授权等于把整台设备的命令行交给这台电脑，用完按第 5 节关闭。不要把 IP、序列号、截图、`dumpsys` 原文或日志发到群聊、Issue 或仓库。
-
-## 0. 电脑端准备
-
-1. 安装 Google 官方 Android SDK Platform-Tools（只要 `adb`）。确认版本：
-
-   ```sh
-   adb version
-   ```
-
-2. 投影仪和电脑必须在同一个局域网（同一路由器/同一 Wi-Fi，访客网络通常互相隔离，不行）。
-3. 本文命令都写成 `adb -s <目标> ...`。**始终带 `-s`**，避免电脑上同时连着手机等其他设备时发错对象。为方便可以先设变量：
-
-   ```sh
-   TARGET='<投影仪IP>:<调试端口>'
-   adb -s "$TARGET" get-state      # 应输出 device
-   ```
-
-## 1. 在投影仪上打开调试（只需做一次）
-
-以下全部用遥控器操作。遥控器：方向键移动，中间“确定/OK”选择，“返回”退回上一级。
-
-### 1.1 打开开发者模式
-
-1. 主页 → **设置**（齿轮）。若轻桌面已经装好，右上角工具区有“系统设置”。
-2. 进入 **通用** 或 **系统** → **关于本机**（也可能叫“关于”“本机信息”）。
-3. 把焦点移到 **版本号**（也可能叫“Build 号”“系统版本”“软件版本”），**连续按确定 5～7 次**。
-4. 屏幕提示“您已处于开发者模式/开发者选项已开启”即成功。若提示“还需 N 步”，继续按。
-
-找不到“关于本机”或连按无反应时：
-
-- 有的 Vidda/海信固件把这一项藏在 **设置 → 全部设置 → 通用/系统** 里，逐个菜单找“关于”。
-- 如果之前用本项目的 `vidda_lite.py` 冻结过系统“设置”，先按 [AGENTS.md 的恢复方法](../AGENTS.md#桌面与厂商组件说明) 用已有的调试连接 `pm enable` 恢复它。
-- 网上有通过工厂菜单修改参数后才出现开发者选项的教程。**这会改动出厂参数，风险由机主自担，智能体不得自行进入工厂菜单或改任何参数**，只能把情况报告给机主。
-
-### 1.2 打开 ADB 调试
-
-1. 返回设置 → **通用/系统** → 新出现的 **开发者选项**。
-2. 打开 **USB 调试**（部分固件叫“ADB 调试”）。网络连接也需要它先开着。
-3. 再打开下面两种之一（看固件提供哪一种）：
-   - **无线调试**（Android 11 及以上的标准做法，C3S 为 Android 14）：打开后进入该项，能看到“IP 地址和端口”，即 `<投影仪IP>:<调试端口>`，端口每次开启都会变。
-   - **网络调试 / ADB 网络调试 / 通过网络调试**：打开后端口固定为 `5555`。
-4. 如弹出“允许在此网络上进行无线调试？”之类的确认，由机主按 **允许**。
-
-### 1.3 查投影仪 IP（不扫描）
-
-- 无线调试页面直接显示 IP 和端口，最简单。
-- 或者：设置 → **网络** → 当前连接的 Wi-Fi/有线 → **网络详情/网络信息** → IP 地址。
-- 或者：机主登录自家路由器管理页的“已连接设备/DHCP 列表”自己查。
-- 建议机主在路由器里给投影仪做 **DHCP 静态分配**，否则 IP 可能变，下次要重查。
-
-## 2. 电脑连上投影仪并授权
-
-### 2.1 无线调试（有配对码的方式）
-
-1. 电视上：开发者选项 → 无线调试 → **使用配对码配对设备**。屏幕显示 `<投影仪IP>:<配对端口>` 和 6 位 `<配对码>`。**这个弹窗不要关。**
-2. 电脑上（配对端口 ≠ 调试端口）：
-
-   ```sh
-   adb pair <投影仪IP>:<配对端口>
-   # 提示 Enter pairing code: 时输入电视上的 6 位配对码
-   # 成功输出：Successfully paired to ...
-   ```
-
-3. 再连接无线调试页主界面上的 **调试端口**：
-
-   ```sh
-   adb connect <投影仪IP>:<调试端口>
-   adb devices -l
-   ```
-
-   列表里该行最后显示 `device` 即成功。配对只需一次；以后每次只需 `adb connect`，但调试端口在重新开关无线调试或重启后会变，要回电视上看新端口。
-
-### 2.2 旧式网络调试（固定 5555）
+1. 先确认机主指定的是哪一台设备、本次要做什么。让机主结束播放、避开系统升级，保留实体遥控器。拒绝扫描网段、猜测地址、使用他人调试密钥或开放公网端口。
+2. 命令在能访问投影仪的电脑运行。只能用云端沙箱时，请机主在同一局域网的电脑打开项目，或者自己操作实体遥控器。不要把调试端口映射到公网。
+3. 下载并解压[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/c3s-guide-1.1.0-offline.zip)或[社区版 v1.1.0 源码](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.1.0.zip)。在能看见 `AGENTS.md`、`release` 和 `tools` 的目录打开终端。下面按 POSIX shell 写，Windows 可使用 Python 3.9 以上的 `py -3`，在 PowerShell 中用 `$IP = Read-Host '投影仪 IPv4'` 读值，用 `"${IP}:${PORT}"` 拼接地址。
+4. 机主从投影仪的网络连接详情或自家路由器已连接设备列表核对当前 IPv4。不要用电脑地址、网关地址或公网出口地址。同一路由器的有线与 Wi-Fi 可能被访客网络或客户端隔离。丢失连接时先复核地址。
+5. 在本机逐条执行。两条 Python 命令只检查环境，不访问投影仪。最后一行等机主输入**纯 IPv4**，回车结束。
 
 ```sh
-adb connect <投影仪IP>:5555
-adb devices -l
+python3 --version
+python3 tools/remote/c3s_remote.py --help
+printf '投影仪的局域网 IPv4 > '
+read -r IP
 ```
 
-第一次连接时电视会弹出 **“允许 USB 调试吗？”**，显示这台电脑的 RSA 密钥指纹：
+开启调试后需要 [Google Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 中的 `adb`。将解压得到的 `platform-tools` 目录加入当前终端的 PATH，执行 `adb version` 看到版本后再进行连接。以下第 1 节可在安装 adb 之前操作。若已有该设备的授权连接，直接到第 2.4 节核对目标，别重复配对。
 
-1. 由机主看一眼指纹（对得上自己的电脑即可）。
-2. 用遥控器方向键把焦点移到 **“始终允许使用这台计算机进行调试”** 勾选框，按确定勾上。
-3. 再移到 **允许/确定**，按确定。
+## 1. 在投影仪上打开调试
 
-不勾“始终允许”的话，每次重连都要在电视上再点一次。
+### 1.1 无需 ADB 请求显示设置
 
-### 2.3 连接状态排查
-
-| `adb devices` 显示 | 原因 | 处理 |
-| --- | --- | --- |
-| `unauthorized` | 电视上的授权弹窗还没点，或被其他画面挡住 | 让机主看电视并点“允许”。弹窗没出现时：`adb disconnect <目标>`，`adb kill-server`，再 `adb connect` 一次 |
-| `offline` | 连接卡住 | `adb disconnect <目标>` 后重连；还不行就在电视上把调试开关关掉再打开 |
-| `failed to connect` / `Connection refused` | IP 或端口不对、调试没开、端口已变 | 回电视核对无线调试页的当前 IP 和端口；确认同一局域网 |
-| `more than one device/emulator` | 电脑连了多台设备 | 所有命令加 `-s <目标>` |
-| 列表为空 | 没连上 | 重新执行 `adb connect` |
-
-连上后做一次只读自检：
+**可选步骤。** 只在机主允许、投影仪处于普通主页且没有弹窗时执行一次。固件需支持海信局域网遥控，投影端有遥控开关或配对提示时由机主自行决定和操作。没有该功能时走第 1.2 节。
 
 ```sh
-adb -s "$TARGET" shell getprop ro.product.model          # 本项目样机为 VIDAA_TV
-adb -s "$TARGET" shell getprop ro.build.version.sdk      # 34
-adb -s "$TARGET" shell am get-current-user               # 0
+python3 tools/remote/c3s_remote.py --ip "$IP" --developer
 ```
 
-## 3. 用命令代替遥控器
+智能体要读取退出码和 JSON 中的 `state`，然后等机主核对投影画面。一次请求不能证明页面已经显示。
 
-### 3.1 按键（`input keyevent`）
+| 状态 | 下一步 |
+| --- | --- |
+| `sent`，退出码 0 | 投影端返回 HTTP 成功。机主看到开发者选项时进入第 1.3 节。若页面没变化，先确认是否已有弹窗。无弹窗时可改用下面的普通设置入口或实体遥控器 |
+| `refused`，退出码 1 | 设备拒绝或该功能不可用。停止发送请求，改用实体遥控器 |
+| `unreachable`，退出码 1 | 响应未确认，原请求也可能已经生效。查看屏幕、遥控开关、网络隔离和目标地址，不要自动重试 |
+| 参数错误，退出码 2 | 未向设备发送请求。只允许一个标准私有 IPv4，不能带端口或网段。末段为 0 或 255 的地址不接受，请用实体遥控器 |
+
+普通设置入口与单个导航键分别使用以下命令。**按需二选一，不要顺次执行。** 如果机主仅要求打开开发者选项，无需发按键。
 
 ```sh
-adb -s "$TARGET" shell input keyevent 20          # 按一次“下”
-adb -s "$TARGET" shell input keyevent 22 22 23    # 右、右、确定（一次发多个，按顺序执行）
-adb -s "$TARGET" shell input keyevent --longpress 23   # 长按确定
+python3 tools/remote/c3s_remote.py --ip "$IP" --settings
 ```
-
-常用键码（数字和名字都可以用，例如 `input keyevent KEYCODE_DPAD_UP`）：
-
-| 遥控器按键 | 键码 | 名称 |
-| --- | --- | --- |
-| 上 / 下 / 左 / 右 | 19 / 20 / 21 / 22 | `KEYCODE_DPAD_UP` / `DOWN` / `LEFT` / `RIGHT` |
-| 确定（OK，中间键） | 23 | `KEYCODE_DPAD_CENTER` |
-| 回车（部分界面与确定等效） | 66 | `KEYCODE_ENTER` |
-| 返回 | 4 | `KEYCODE_BACK` |
-| 主页 | 3 | `KEYCODE_HOME` |
-| 菜单 | 82 | `KEYCODE_MENU` |
-| 设置键 | 176 | `KEYCODE_SETTINGS` |
-| 音量 + / − / 静音 | 24 / 25 / 164 | `KEYCODE_VOLUME_UP` / `DOWN` / `MUTE` |
-| 播放/暂停 | 85 | `KEYCODE_MEDIA_PLAY_PAUSE` |
-| 电源（会待机/关屏） | 26 | `KEYCODE_POWER` |
-
-使用要点：
-
-- **一步一核对**：每发几下按键后截图或查前台（3.3、3.4）确认焦点到了哪里，不要盲按一长串。
-- 键与键之间界面需要时间响应，连续操作可在命令之间 `sleep 1`。
-- **不要发 26（电源）**，除非机主明确要求；投影仪会待机，远程无法再唤醒时只能机主去按遥控器。
-- 轻桌面上：左右移动、向下看更多应用、向上进入天气和右上角工具区；在首页按菜单键（82）且焦点在天气上时打开城市选择。
-- 输入文字（搜索框等，仅 ASCII）：`adb -s "$TARGET" shell input text 'hello'`。中文请让机主用遥控器或语音输入。
-
-### 3.2 打开本项目自己的界面（`am start`）
-
-只启动本项目三个应用的组件；不要用 `am start` 去拉起厂商或第三方应用里的未公开页面。
 
 ```sh
-adb -s "$TARGET" shell am start -W -n tv.c3s.guide.home/.Home    # 轻桌面
-adb -s "$TARGET" shell am start -W -n tv.c3s.guide.home/.Main    # 开屏助手设置页
-adb -s "$TARGET" shell am start -W -n tv.c3s.guide.live/.Main    # 轻直播
+python3 tools/remote/c3s_remote.py --ip "$IP" --key KEY_DOWN
 ```
 
-`-W` 会等待启动完成并输出 `Status: ok`。出现 `Error:` 说明组件不存在或未安装，先 `pm list packages tv.c3s.guide` 核对。
+[辅助脚本](../tools/remote/c3s_remote.py) 只向指定地址的局域网遥控服务发一次 HTTP 请求，使用端口 7779。它不通过系统代理，不跟随重定向，不保存地址或读取屏幕。地址限定在 RFC 1918 私有网段。支持的导航键为 `KEY_UP`、`KEY_DOWN`、`KEY_LEFT`、`KEY_RIGHT`、`KEY_HOME`、`KEY_RETURNS`、`KEY_MENU`。有任何授权、登录、支付或权限确认提示时，停止所有脚本输入并交还机主。该脚本没有确定键、任意 Intent、调试开关或凭据功能。
 
-开机画面预览（v1.0.2 起）：在已开机的设备上可以让轻桌面临时显示开机画面 8 秒，按任意键结束：
+### 1.2 用实体遥控器找到开发者选项
+
+- 从本机设置查找「开发者选项」。若已经可见，直接进去。固件会调整菜单和名字，不能根据固定坐标或按键次数操作。
+- 若隐藏，查看系统或设备信息中的「关于本机」「版本号」等项目。仅在设备说明或界面提供 Android 开发者模式入口时，在对应版本项目上按确定，并按屏幕提示完成剩余次数。由机主输入本机 PIN。出现已开启提示后返回设置，重新查找开发者选项。
+- 没有入口、受管理员限制、设置已停用或系统不响应时，停止并查阅机型说明或联系设备管理员。若是此前部署导致设置停用，优先使用那次[精简记录](../tools/README.md)在已授权的连接上恢复。不要进入工厂菜单、修改工程参数或关闭系统安全保护。
+
+### 1.3 根据实际界面选一个连接分支
+
+机主本人选择并开启允许的调试项。无线调试的网络信任提示也由机主处理。只选择设备实际提供的一条路径。
+
+- **无线调试页提供配对码**，按第 2.1 节。先记下主页面显示的连接端口，再打开配对码弹窗。
+- **网络调试或样机固件的 USB 调试**，按第 2.2 节。在国行 C3S 参考固件 `V03.00.01R` 上，开启 USB 调试后曾可通过局域网的 TCP 5555 连接。其他固件可能只允许 USB，或使用不同端口。不要推断每台机器都开放 5555。
+- **只有有线调试**，按机型说明使用支持数据调试的接口和线缆。由机主在本机 `adb devices -l` 中认准该设备，并将第 2.4 节中的 `TARGET` 设为它的精确序列号。若无可用连接路径，请用[手动安装](Install.md#不用电脑)。
+
+## 2. 连接并由机主授权
+
+### 2.1 无线配对
+
+保留投影仪的「使用配对码配对」弹窗。下方输入**弹窗上的端口号**。随后由机主在本机 adb 交互提示处输入屏幕上的配对码，不把配对码放进命令、聊天或日志。
+
+```sh
+printf '配对端口 > '
+read -r PAIR_PORT
+adb pair "${IP}:${PAIR_PORT}"
+```
+
+看到配对成功后回到无线调试主页面，重新核对 IP。再输入**主页面显示的连接端口**。已配对过的同一台电脑可从这里继续。
+
+```sh
+printf '连接端口 > '
+read -r PORT
+TARGET="${IP}:${PORT}"
+adb connect "$TARGET"
+```
+
+若主页面与弹窗显示的端口不同，以各自用途为准。重开调试或重启后连接端口可能改变。连接后看第 2.3、2.4 节，不再执行第 2.2 节。
+
+### 2.2 已知的网络调试端口
+
+只在机主已开启相应调试且界面或本机固件说明支持该端口时使用。下方以参考固件为例，若设备明确显示其他端口，请将第一行改为实际连接端口。
+
+```sh
+PORT=5555
+TARGET="${IP}:${PORT}"
+adb connect "$TARGET"
+```
+
+### 2.3 核对调试授权
+
+若弹出「允许 USB 调试吗」，先确认请求确实来自机主正在使用的电脑。传统 ADB 弹窗可能显示 16 组十六进制数。使用 adb 默认密钥的电脑可以在该电脑本地对**公钥**计算这一格式的指纹，逐组核对。下方命令只读公钥，不显示密钥内容。
+
+```sh
+python3 -c 'import base64,hashlib,pathlib; p=pathlib.Path.home()/".android"/"adbkey.pub"; raw=base64.b64decode(p.read_bytes().split()[0],validate=True); print(hashlib.md5(raw,usedforsecurity=False).digest().hex(":").upper())'
+```
+
+如果密钥路径、使用的账户或设备显示格式不同，请先按本机工具说明核实。未能匹配就取消，绝不通过重复连接碰运气。**只有机主亲自决定是否允许、是否长期信任。** 不必勾选「始终允许」，共享电脑尤其不宜长期信任。不复制别人的调试密钥，不发送私钥、指纹、序列号或授权截图。
+
+### 2.4 确认唯一目标与版本
+
+在执行过相应分支的同一终端继续。新终端请先将 `TARGET` 重新设为机主确认的完整连接标识。先核对这一条。
+
+```sh
+adb -s "$TARGET" get-state
+```
+
+只有输出 **`device`** 才继续只读自检。以下命令依次应匹配 `Hisense`、`VL7R-S`、`VIDAA_TV`、`14`、`34` 和 `0`。
+
+```sh
+adb -s "$TARGET" shell getprop ro.product.manufacturer
+adb -s "$TARGET" shell getprop ro.product.hisense.model
+adb -s "$TARGET" shell getprop ro.product.model
+adb -s "$TARGET" shell getprop ro.build.version.release
+adb -s "$TARGET" shell getprop ro.build.version.sdk
+adb -s "$TARGET" shell am get-current-user
+python3 tools/deploy.py -s "$TARGET" inspect
+```
+
+| 现象 | 处理 |
+| --- | --- |
+| `unauthorized` | 机主核对授权弹窗并操作后，只复查 `get-state`。看不到弹窗先确认设备亮屏和请求来源，不盲点 |
+| `offline` | 检查休眠和网络。确认端口后，只断开该目标 `adb disconnect "$TARGET"` 再连接一次 |
+| 连接拒绝或超时 | 回投影端核对开关、网络、连接地址与端口。只有 USB 调试的设备未必提供网络连接 |
+| 多设备冲突 | 机主仅在本地查看 `adb devices -l`，核对目标后每条设备命令带 `-s "$TARGET"` |
+| 机型、用户、系统版本不符，或 inspect 非零退出 | 停止写入，保留可用主屏，按实际报错排查，不修改脚本来放宽匹配 |
+
+连接任务到此已经完成。获得安装授权后才进入[安装、验收与恢复](Install.md)。
+
+## 3. 调试连接后的遥控与核验
+
+### 3.1 单次按键
+
+只在机主要求时对已授权、已确认的普通界面发送单次操作。每次看结果再决定下一步。不要把确定键或方向键发给任何授权提示。不要循环按键、自动重启或发送电源键。
+
+```sh
+adb -s "$TARGET" shell input keyevent 20
+```
+
+| 按键 | 编号 |
+| --- | --- |
+| 上、下、左、右 | 19、20、21、22 |
+| 确定、返回、主页、菜单 | 23、4、3、82 |
+| 设置、播放暂停 | 176、85 |
+
+主屏的返回键能进入屏保，唤醒时首个按键只退出屏保。先让机主核对所在页面，避免把唤醒误判为遥控无效。
+
+### 3.2 打开本项目的应用
+
+以下命令各自独立，只执行当前需要的一条。
+
+```sh
+adb -s "$TARGET" shell am start -W -n tv.c3s.guide.home/.Home
+adb -s "$TARGET" shell am start -W -n tv.c3s.guide.home/.Main
+adb -s "$TARGET" shell am start -W -n tv.c3s.guide.live/.Main
+```
+
+依次是轻桌面、开屏助手、轻直播。天气在桌面内选择。返回错误时先查安装状态，不要另找第三方应用的隐藏入口。开机过渡预览只在支持确认调用方的固件上生效，按键可退出。它不会重启设备，不能替代重启验收。
 
 ```sh
 adb -s "$TARGET" shell am start -n tv.c3s.guide.home/.Home --ez tv.c3s.guide.home.preview_locked true
 ```
 
-预览只接受本应用自己或 adb shell 发起的显式启动。部分固件不向应用报告 adb 调用方，这时预览请求会被忽略、画面不变，属预期行为；要看真实开机画面只能重启（重启须机主同意）。
+### 3.3 只读核验
 
-### 3.3 查看当前在前台的是什么（`dumpsys`，只读）
+前三条依次检查当前焦点、轻桌面状态和安装包。最后两条查看无障碍服务与播放会话，仅在本机按需检查。命令中的 `grep` 在电脑端执行，Windows 可换成 `Select-String`。
 
 ```sh
-# 当前获得焦点的窗口（最常用）
-adb -s "$TARGET" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
-# 当前 resumed 的 Activity 与任务栈
-adb -s "$TARGET" shell dumpsys activity activities | grep -E 'topResumedActivity|ResumedActivity'
-# 轻桌面自己的状态（页码、应用数等；开机未解锁时为 C3S-HOME locked=1）
-adb -s "$TARGET" shell dumpsys activity tv.c3s.guide.home/.Home | grep C3S-
-# 当前默认主屏（HOME 角色）
-adb -s "$TARGET" shell cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME
-# 开机时固件先拉起的主屏包名（本项目部署后应为 tv.c3s.guide.home）
-adb -s "$TARGET" shell getprop persist.vt.use_home_pkg
-# 当前已启用的无障碍服务（只读，开屏助手是否开着）
+adb -s "$TARGET" shell dumpsys window | grep -m1 'mCurrentFocus='
+adb -s "$TARGET" shell dumpsys activity tv.c3s.guide.home/.Home | grep -E '^[[:space:]]*C3S-'
+adb -s "$TARGET" shell pm list packages --user 0 tv.c3s.guide
 adb -s "$TARGET" shell settings get secure enabled_accessibility_services
+adb -s "$TARGET" shell dumpsys media_session | grep 'state=PlaybackState'
 ```
 
-`dumpsys` 原文可能含账号、包名列表和设备信息，**只摘你需要的那一行**，不要整段转发或提交。
+命令成功时，可按下表在本机解读轻桌面诊断。只记录判断结果，保留原始输出在本机。
 
-### 3.4 截图（`screencap`）
+| 行首 | 可核对的状态 |
+| --- | --- |
+| `C3S-HOME` | `locked=1` 表示用户尚未解锁。正常桌面显示页码与焦点，`page=0` 为首页 |
+| `C3S-LOCKEDUI` | `preview=1` 表示过渡预览，不能当作真实开机 |
+| `C3S-PANEL` | `clock=1` 正在预览字重，`forecast=1` 天气详情展开 |
+| `C3S-PINS` | `first` 为当前首排数量，`menu=1` 表示应用菜单展开 |
+| `C3S-AERIAL` | `still` 静帧，`loading` 加载，`motion` 动态背景，`saver` 全屏屏保。状态和首帧回调不能代替实际画面检查 |
 
-```sh
-adb -s "$TARGET" exec-out screencap -p > shot.png
-```
+默认主屏、HOME 角色和开机属性要[分别核对](Install.md#开机直接进轻桌面)。命令无返回、状态不明或仅能看到应用包名时，不能断言能播放、焦点正确或已跳过广告。
 
-- 截图保存在电脑当前目录。看完后删除或放到仓库以外的私有目录，**不要提交到仓库、不要发群**。
-- 受 DRM 保护的视频画面截出来是黑的，这是正常的，不代表没出画。
-- 截图前先确认画面上没有账号、二维码、手机号等隐私。
+### 3.4 画面隐私
 
-### 3.5 其他常用只读查询
+默认由机主当场观察。确实需要截图时，先征得机主同意，在普通无隐私页面操作。确认 `PRIVATE` 已是仓库外的本机私有目录，再按需执行 `adb -s "$TARGET" exec-out screencap -p > "$PRIVATE/shot.png"`。受保护画面可能是黑色，不能据此判断 DRM 或实际播放。不要读取登录、配对、二维码或私人视频画面。不要提交或转发真实截图、原始日志和系统转储。
 
-```sh
-adb -s "$TARGET" shell pm list packages tv.c3s.guide                     # 本项目三个包是否安装
-adb -s "$TARGET" shell dumpsys package tv.c3s.guide.home | grep -E 'versionName|versionCode'
-adb -s "$TARGET" shell dumpsys media_session | grep -E 'state=PlaybackState'   # 是否正在播放
-```
+## 4. 结束连接
 
-需要看日志排错时只抓短时间、过滤后的片段，例如 `adb -s "$TARGET" logcat -d -t 200 | grep -i c3s`，同样不得提交原始日志。
-
-## 4. 不要做的事
-
-- 不重启（`adb reboot`）、不发电源键、不恢复出厂，除非机主当场明确同意。
-- 不改系统设置、DRM、厂家自启动列表，不进工厂菜单。
-- 不卸载、不 `pm disable` 聚好看（`com.jamdeo.tv.vod`），不修改或重新签名任何厂商 APK。系统包精简只走 [vidda_lite.py](../tools/README.md) 的预演/备份/恢复流程。
-- 不用 `settings put` 强行开启无障碍服务，开屏助手由机主在系统设置里自己打开。
-- 不在正在播放时做写操作（安装、切主屏）；先让机主退出播放。
-
-## 5. 用完收尾
+网络调试完成后只断开这台设备。
 
 ```sh
 adb disconnect "$TARGET"
 ```
 
-然后由机主在电视上：开发者选项 → 关闭 **无线调试/网络调试**（需要长期远程维护的除外），需要时也可以“撤销 USB 调试授权”。
+请机主按需关闭无线、网络或 USB 调试，必要时从设置里移除对这台电脑的信任。断开连接不会自动关闭投影端调试服务，也不会撤销长期授权。请保留本轮私有恢复记录。
 
 ## English summary
 
-1. **Enable developer mode** with the remote: Settings → General/System → About → select *Build number* (may be labelled 版本号 / Build 号 / 系统版本) and press OK 5–7 times. Do not touch factory/service menus; report to the owner instead.
-2. **Enable debugging**: Settings → Developer options → *USB debugging*, then either *Wireless debugging* (Android 11+, random port shown on screen) or legacy *network ADB* (port 5555).
-3. **Connect** from a computer on the same LAN, never scanning: `adb pair <ip>:<pairing-port>` + 6-digit code, then `adb connect <ip>:<debug-port>`; or `adb connect <ip>:5555` and let the owner tick *Always allow from this computer* → *Allow*. `unauthorized` = dialog not accepted yet; `offline` = reconnect.
-4. **Remote keys**: `adb -s <target> shell input keyevent <code>` — UP 19, DOWN 20, LEFT 21, RIGHT 22, OK 23, BACK 4, HOME 3, MENU 82, VOL± 24/25, MUTE 164. Avoid POWER 26.
-5. **Own components only**: `am start -W -n tv.c3s.guide.home/.Home` (also `.Main`, `tv.c3s.guide.live/.Main`). **Read-only checks**: `dumpsys window | grep mCurrentFocus`, `dumpsys activity activities | grep ResumedActivity`, `getprop persist.vt.use_home_pkg`. **Screenshots**: `adb exec-out screencap -p > shot.png` (DRM video is black; never publish screenshots, dumps or logs).
-6. Disconnect and switch wireless debugging off when done.
+Use a local computer and a single owner-specified LAN target. The optional `tools/remote/c3s_remote.py --ip "$IP" --developer` only requests a settings page. It works without ADB on supported firmware. The owner enables debugging and approves any prompts. Pair with the displayed pairing port, then connect with the connection port. Check `adb -s "$TARGET" get-state`, confirm the model and owner profile, and run read-only inspection before installation. Never publish identifiers, keys, screenshots or logs.

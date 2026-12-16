@@ -82,8 +82,8 @@ python3 tools/vidda_lite.py -s "DEVICE_SERIAL" verify --backup ../c3s-private/ad
 The hardware, OS, user and two build values above are mandatory for writes. The same hardware/OS on a different build is inspection-only. Each app must match the exact system package and active version. An updated system app can reside under `/data`, so the script checks Android's package classification.
 
 - `com.hisense.widget.pro`、`com.ju.tv.audio`、`com.jamdeo.calendar` 在参考清单中被列为非系统，永不改动。These three were classified as non-system and are observation-only.
-- `com.hisense.business.ad`、`com.hisense.service.hproxy` 在首次观察前已经停用，未作为工具操作目标。These two were already disabled before the reference inspection and are outside all profiles.
-- 不卸载，不清应用数据，不改引导、自启名单、按键绑定、蓝牙、代理、DRM、显示、温控或无障碍配置。这个工具本身不切换默认主屏，默认主屏由部署工具设置。This tool itself does not switch the default HOME; the deployment tool does that. No uninstall, app-data clearing, boot changes, autostart-list edits, key mappings, Bluetooth, proxy, DRM, display, thermal or accessibility changes are performed by this tool.
+- `com.hisense.business.ad`、`com.hisense.service.hproxy` 不在工具操作范围内。These two are outside all profiles.
+- 不卸载，不清应用数据，不改引导、自启名单、按键绑定、蓝牙、代理、DRM、显示、温控或无障碍配置。这个工具本身不切换默认主屏，默认主屏由部署工具设置。The separate deployment tool handles HOME selection. No uninstall, app-data clearing, boot changes, autostart-list edits, key mappings, Bluetooth, proxy, DRM, display, thermal or accessibility changes are performed by this tool.
 
 <a id="en"></a>
 
@@ -124,9 +124,9 @@ python3 tools/vidda_lite.py -s "DEVICE_SERIAL" verify --backup ../c3s-private/ad
 ## 离线自测 / Offline tests
 
 ```sh
-python3 -m unittest discover -s tests -v
+python3 -B -m unittest discover -s tests -v
 ```
 
-测试使用内存模拟器代替 ADB，覆盖拒绝条件、断线、原子写失败与精确回滚。无需设备或 ADB 二进制。Tests replace the process runner with an in-memory fake and exercise refusal conditions, interruptions, atomic-save failures and exact rollback. They require neither a device nor an ADB binary.
+测试使用内存模拟器代替 ADB，覆盖拒绝条件、断线、原子写失败与精确回滚。无需设备或 ADB 二进制。全套测试中的壁纸转换检查另需 FFmpeg、libx264 和 ffprobe，缺失时会跳过。Tests replace the process runner with an in-memory fake and exercise refusal conditions, interruptions, atomic-save failures and exact rollback. They require neither a device nor an ADB binary. The wallpaper conversion test needs FFmpeg, libx264 and ffprobe.
 
 退出码 / Exit codes — `0` 成功或无符合条件的项 / success or no eligible packages · `1` 拒绝或未确认 / refused or unresolved · `2` 参数错误 / usage error · `130` 用户中断 / interrupted.

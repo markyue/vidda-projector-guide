@@ -33,12 +33,12 @@ class Device:
         if cmd == ("get-state",):
             return "device"
         if cmd[0] == "install":
-            assert cmd[1:3] == ("--user", "0")
-            file = Path(cmd[3])
+            file = Path(cmd[-1])
             pkg = "tv.c3s.guide." + file.name.split("-")[1].lower()
-            assert pkg not in self.apps
+            update = pkg in self.apps
+            assert cmd[1:-1] == (("-r", "--user", "0") if update else ("--user", "0"))
             self.apps[pkg] = d.sha(file.read_bytes())
-            self.writes.append(("install", pkg))
+            self.writes.append(("update" if update else "install", pkg))
             if self.interrupt == pkg:
                 raise base.Refused("Simulated interruption.")
             return "Performing Streamed Install\nSuccess"
@@ -113,11 +113,12 @@ class InstallTests(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.log = self.dir / "state.json"
         self.dev = Device()
-        self.files = d.manifest()
-        for pkg, item in self.files.items():
+        self.files = {}
+        for pkg in d.APPS:
             data = (pkg + "\n").encode()*90
-            item.update(sha256=d.sha(data), bytes=len(data))
-            (self.dir / item["file"]).write_bytes(data)
+            filename = "C3S-" + pkg.rsplit(".", 1)[1].title() + "-" + d.VERSION + ".apk"
+            self.files[pkg] = dict(package=pkg, file=filename, sha256=d.sha(data), bytes=len(data))
+            (self.dir / filename).write_bytes(data)
         for name, result in [("Adb", self.dev), ("manifest", self.files)]:
             mock = patch.object(d, name, return_value=result)
             mock.start()
@@ -133,6 +134,43 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(code, int(error), output)
         for private in ("synthetic-transport", "synthetic-only", "example.invalid", str(self.dir)):
             self.assertNotIn(private, output)
+        return output
+
+    def prior(self, pkg, version="1.0.2"):
+        return next(h for h, v in d.known_updates()[pkg].items() if v == version)
+
+    def test_offline_bundle_fetch_and_install_use_local_files_only(self):
+        root = self.dir / "unpacked"
+        bundled = root / "apks"
+        bundled.mkdir(parents=True)
+        for e in self.files.values():
+            (bundled / e["file"]).write_bytes((self.dir / e["file"]).read_bytes())
+        history = d.known_updates()
+        with patch.object(d, "ROOT", root), patch.object(d, "known_updates", return_value=history), \
+                patch.object(d.urllib.request, "build_opener", side_effect=AssertionError("network")), \
+                redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(d.main(["fetch"]), 0)
+            self.assertEqual(out.getvalue().count("SHA-256 OK"), 3)
+            install = ["-s", "synthetic-transport", "install", "--apply", "--state", str(self.log)]
+            apk = bundled / self.files[d.HOME]["file"]
+            apk.unlink()
+            self.assertEqual(d.main(["fetch"]), 1)
+            self.assertEqual(d.main(install), 1)
+            self.assertFalse(self.dev.writes)
+            apk.write_bytes(b"corrupt")
+            self.assertEqual(d.main(["fetch"]), 1)
+            self.assertEqual(d.main(["--cache", str(root/"absent"), "fetch"]), 1)
+            self.assertFalse((root/"absent").exists())
+            apk.write_bytes((self.dir / apk.name).read_bytes())
+            self.assertEqual(d.main(install), 0)
+            self.assertEqual(self.dev.writes, [("install", p) for p in d.APPS])
+
+    def test_source_archives_use_versioned_cache_unless_overridden(self):
+        with patch.object(d, "ROOT", self.dir):
+            args = d.arguments(["fetch"])
+            self.assertFalse(args.offline)
+            self.assertEqual(args.cache, d.CACHE)
+            self.assertEqual(d.arguments(["--cache", str(self.dir), "fetch"]).cache, self.dir)
 
     def test_sequence_and_preserve_preexisting(self):
         self.dev.apps[d.LIVE] = self.files[d.LIVE]["sha256"]
@@ -217,6 +255,9 @@ class InstallTests(unittest.TestCase):
         playlist.write_bytes(b"Demo,https://example.invalid/authorized\n")
         self.invoke("stage", "--file", str(playlist))
         self.assertFalse(self.dev.inbox)
+        with patch.object(self.dev, "media", "MediaSessionService\nPlaybackState {state=PLAYING(3)}"):
+            self.invoke("stage", "--file", str(playlist), "--apply", error=True)
+            self.assertFalse(self.dev.inbox)
         self.invoke("stage", "--file", str(playlist), "--apply")
         self.assertEqual(self.dev.inbox, {d.INBOX+"/incoming.m3u": playlist.read_bytes()})
         self.invoke("stage", "--file", str(playlist), "--apply", error=True)
@@ -270,3 +311,156 @@ class InstallTests(unittest.TestCase):
         self.invoke("install", "--apply", error=True)
         self.assertFalse(self.dev.writes)
         self.assertFalse(self.log.exists())
+
+    def test_install_only_refuses_to_claim_an_external_home_or_property_change(self):
+        self.invoke("install", "--apply")
+        self.invoke("preview", "--apply")
+        before = self.dev.writes.copy()
+        for home, boot in ((d.LAUNCHER, "org.example.stock"), (self.dev.old, d.HOME),
+                           (self.dev.old, "org.example.other")):
+            self.dev.home = home
+            self.dev.props[d.BOOT_PROP] = boot
+            self.invoke("home", "--apply", error=True)
+            self.invoke("restore", "--remove-new", "--apply", error=True)
+            self.assertEqual(self.dev.writes, before)
+
+    def test_external_boot_property_change_blocks_home_and_reverse_actions(self):
+        self.invoke("install", "--apply")
+        self.invoke("preview", "--apply")
+        self.invoke("home", "--apply")
+        self.dev.props[d.BOOT_PROP] = "org.example.other"
+        before = self.dev.writes.copy()
+        self.invoke("home", "--apply", error=True)
+        self.invoke("restore", "--remove-new", "--apply", error=True)
+        self.assertEqual(self.dev.writes, before)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "org.example.other")
+
+    def test_lost_boot_write_response_can_be_restored_once(self):
+        self.invoke("install", "--apply")
+        self.invoke("preview", "--apply")
+        original = self.dev.shell
+        def lose_reply(*args):
+            result = original(*args)
+            if args[0] == "setprop":
+                self.assertTrue(json.loads(self.log.read_text())["boot_attempted"])
+                raise base.Refused("Connection lost.")
+            return result
+        with patch.object(self.dev, "shell", side_effect=lose_reply):
+            self.invoke("home", "--apply", error=True)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+        self.invoke("restore", "--apply")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "org.example.stock")
+        self.assertFalse(json.loads(self.log.read_text())["boot_attempted"])
+        self.dev.props[d.BOOT_PROP] = d.HOME
+        self.invoke("restore", "--apply", error=True)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+
+    def test_update_same_launcher_does_not_transfer_ownership(self):
+        self.dev.old = self.dev.home = d.LAUNCHER
+        self.dev.props[d.BOOT_PROP] = ""
+        original = dict(zip(d.APPS, ("1.0.0", "1.0.1", "1.0.2")))
+        self.dev.apps = {p: self.prior(p, v) for p, v in original.items()}
+        self.assertIn("Eligible updates: 3", self.invoke("inspect"))
+        self.assertEqual(self.invoke("install").count("UPDATE "), 3)
+        self.assertFalse(self.dev.writes)
+        self.assertFalse(self.log.exists())
+        self.invoke("install", "--apply")
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+        record = json.loads(self.log.read_text())
+        self.assertEqual(record["before"], original)
+        self.assertEqual(set(record["apps"].values()), {"updated"})
+        self.invoke("preview", "--apply")
+        self.invoke("home", "--apply")
+        self.invoke("verify")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+        self.invoke("restore", "--apply", "--remove-new")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "")
+        self.invoke("verify")
+        self.assertEqual(self.dev.apps, {p: self.files[p]["sha256"] for p in d.APPS})
+
+    def test_update_keep_install_are_separate(self):
+        self.dev.apps = {d.WEATHER:self.prior(d.WEATHER), d.HOME:self.files[d.HOME]["sha256"]}
+        plan = self.invoke("install")
+        self.assertIn("KEEP "+d.HOME, plan)
+        self.assertIn("UPDATE "+d.WEATHER, plan)
+        self.assertIn("INSTALL "+d.LIVE, plan)
+        self.invoke("install", "--apply")
+        self.assertEqual(self.dev.writes, [("update", d.WEATHER), ("install", d.LIVE)])
+        self.invoke("restore", "--apply", "--remove-new")
+        self.assertEqual(set(self.dev.apps), {d.WEATHER, d.HOME})
+        self.assertEqual(self.dev.writes[-1], ("remove", d.LIVE))
+
+    def test_interrupted_update_and_unattempted_update_are_preserved(self):
+        self.dev.apps = {p:self.prior(p) for p in (d.LIVE, d.HOME)}
+        self.dev.interrupt = d.LIVE
+        self.invoke("install", "--apply", error=True)
+        self.invoke("verify", error=True)
+        self.invoke("preview", "--apply", error=True)
+        self.invoke("restore", "--apply", "--remove-new")
+        self.assertEqual(self.dev.apps, {d.LIVE:self.files[d.LIVE]["sha256"], d.HOME:self.prior(d.HOME)})
+
+    def test_unconfirmed_update_left_at_old_release_is_preserved(self):
+        self.dev.apps[d.LIVE] = self.prior(d.LIVE)
+        self.dev.interrupt = d.LIVE
+        self.invoke("install", "--apply", error=True)
+        self.dev.apps[d.LIVE] = self.prior(d.LIVE)  # ADB failed before committing.
+        self.invoke("restore", "--apply", "--remove-new")
+        self.assertEqual(self.dev.apps, {d.LIVE:self.prior(d.LIVE)})
+
+    def test_unknown_or_cross_package_hash_stops_before_first_write(self):
+        self.dev.apps[d.WEATHER] = self.prior(d.WEATHER)
+        for unknown in (self.prior(d.LIVE), d.sha(b"unknown or later release")):
+            self.dev.apps[d.HOME] = unknown
+            self.invoke("inspect", error=True)
+            self.invoke("install", "--apply", error=True)
+            self.assertFalse(self.log.exists())
+            self.assertFalse(self.dev.writes)
+
+    def test_changed_upgrade_source_never_replaced(self):
+        self.dev.apps[d.WEATHER] = self.prior(d.WEATHER)
+        original = self.dev.shell
+        def replace_after_preview(*args):
+            result = original(*args)
+            if args[0] == "sha256sum":
+                self.dev.apps[d.WEATHER] = self.prior(d.WEATHER, "1.0.0")
+            return result
+        with patch.object(self.dev, "shell", side_effect=replace_after_preview):
+            self.invoke("install", "--apply", error=True)
+        self.assertFalse(self.dev.writes)
+
+    def test_upgrade_log_prohibits_removing_preexisting_package(self):
+        self.dev.apps[d.LIVE] = self.prior(d.LIVE)
+        self.invoke("install", "--apply")
+        record = json.loads(self.log.read_text())
+        record.pop("sha256")
+        record["apps"][d.LIVE] = "installed"
+        with self.assertRaises(base.Refused):
+            d.InstallLog.validate(record)
+        self.dev.apps[d.LIVE] = self.prior(d.LIVE)
+        self.invoke("verify", error=True)
+        self.invoke("restore", "--remove-new", "--apply", error=True)
+        self.assertEqual(set(self.dev.apps), set(d.APPS))
+
+    def test_modified_release_metadata_is_rejected(self):
+        version = "1.0.0"
+        code, pin = d.HISTORY[version]
+        raw = (ROOT/"release"/version/"manifest.json").read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(d.sha(raw), pin)
+        with patch.object(d, "ROOT", self.dir):
+            folder = self.dir/"release"/version
+            folder.mkdir(parents=True)
+            (folder/"manifest.json").write_bytes(raw+b" ")
+            with self.assertRaises(base.Refused):
+                d.known_updates()
+        for field, value in (("versionCode", d.VERSION_CODE), ("certificateSha256", "0"*64)):
+            document = json.loads(raw)
+            document[field] = value
+            with self.assertRaises(base.Refused):
+                d.release_entries(json.dumps(document).encode(), version, code)
+
+    def test_previous_manifest_does_not_authorize_unverified_staging(self):
+        self.dev.apps[d.LIVE] = self.prior(d.LIVE)
+        playlist = self.dir/"user.txt"
+        playlist.write_bytes(b"Demo,https://example.invalid/authorized\n")
+        self.invoke("stage", "--file", str(playlist), "--apply", error=True)
+        self.assertFalse(self.dev.inbox)

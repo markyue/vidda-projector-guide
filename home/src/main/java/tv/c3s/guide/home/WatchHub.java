@@ -23,6 +23,21 @@ import java.util.concurrent.Executors;
 
 /** A private, user-initiated route picker. No media, account or history data crosses this page. */
 public final class WatchHub extends Activity {
+    private static final int LEFT=102, SPAN=1920-2*LEFT, TOP=482;
+    private static final int GAP=20, GROUP_GAP=36, HEIGHT=246, MAX_WIDTH=364;
+    // Keep both edges inside the TV safe area. Let partial installations use
+    // wider cards, without distorting their glyphs or stretching a lone card.
+    private static int group(int key){return key<3?0:1;}
+    private static int cardWidth(List<WatchRoutes.Entry> routes){
+        int count=0,groups=0;
+        for(WatchRoutes.Entry entry:routes){
+            count+=1;
+            groups|=1<<group(entry.key);
+        }
+        if(count==0)return MAX_WIDTH;
+        int spaces=(count-1)*GAP+(Integer.bitCount(groups)-1)*GROUP_GAP;
+        return Math.min(MAX_WIDTH,(SPAN-spaces)/count);
+    }
     private static final String[] LABEL={"观看记录","我的收藏","影片分类","看直播","频道列表"};
     private static final String[] DETAIL={"从上次看到的地方继续","查看在聚好看收藏的影片","在聚好看中按分类找片","继续收看上次播放的频道","浏览全部频道和收藏"};
     private static final int[] CHANNEL_ID={3,1,4};
@@ -46,6 +61,21 @@ public final class WatchHub extends Activity {
     private boolean leaving;
     private final Runnable leave=()->{if(leaving && !isFinishing())finish();};
 
+    private final android.window.OnBackInvokedCallback backCallback=this::exitToHome;
+    private void exitToHome(){
+        if(isFinishing() || isDestroyed())return;
+        ++order;leaving=false;opening=false;
+        ui.removeCallbacks(leave);ui.removeCallbacks(unlock);
+        SkipService.endRoute();
+        // Pop this picker and any stale content above our own Home. Never issue
+        // a generic HOME intent, which the TV may route to a different launcher.
+        Intent home=new Intent(this,Home.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try{startActivity(home);}catch(android.content.ActivityNotFoundException|SecurityException ignored){}
+        finish();
+    }
+    @Override public void onBackPressed(){exitToHome();}
+
     private int px(float n){return Math.round(n*factor);}
     private FrameLayout.LayoutParams pos(float x,float y,float w,float h){
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(px(w),px(h));
@@ -53,7 +83,7 @@ public final class WatchHub extends Activity {
     }
     private TextView label(String s,int size,int color,boolean bold){
         TextView v=new TextView(this);v.setText(s);v.setSingleLine(true);v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
+        v.setTypeface(bold?UiFont.medium(this):Typeface.SANS_SERIF);
         v.setTextSize(0,px(size));v.setTextColor(color);v.setIncludeFontPadding(false);
         v.setShadowLayer(px(8),0,px(2),0x53000000);return v;
     }
@@ -67,18 +97,20 @@ public final class WatchHub extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         root=new FrameLayout(this);root.setClipChildren(false);root.setBackgroundColor(0xff102538);
         root.addView(new Scene(cached.get()),new FrameLayout.LayoutParams(-1,-1));
-        root.addView(label("影视直达",76,0xfffafcff,true),pos(116,140,760,110));
+        root.addView(label("影视直达",76,0xfffafcff,true),pos(LEFT-4,140,760,110));
         status=label("正在查找可用入口",32,0xe6edf6ff,false);
-        root.addView(status,pos(120,252,1630,65));
+        root.addView(status,pos(LEFT,252,SPAN,65));
         left=label("聚好看",34,0xfff2f7fb,true);right=label("电视直播",34,0xfff2f7fb,true);
         left.setVisibility(View.GONE);right.setVisibility(View.GONE);
-        root.addView(left,pos(120,405,380,64));root.addView(right,pos(1180,405,380,64));
+        root.addView(left,pos(LEFT,405,380,64));root.addView(right,pos(1180,405,380,64));
         for(int i=0;i<items.length;i++){
-            items[i]=new Item(i);root.addView(items[i],pos(0,490,310,275));
+            items[i]=new Item(i);root.addView(items[i],pos(LEFT,TOP,MAX_WIDTH,HEIGHT));
         }
         TextView footer=label("按返回键回到桌面",28,0xcdd6e6ed,false);
-        root.addView(footer,pos(120,916,880,60));
+        root.addView(footer,pos(LEFT,916,880,60));
         setContentView(root);
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);
     }
     @Override protected void onSaveInstanceState(Bundle b){
         b.putInt("entry",wanted);b.putInt("genre",genre);super.onSaveInstanceState(b);
@@ -132,18 +164,18 @@ public final class WatchHub extends Activity {
     private void render(List<WatchRoutes.Entry> routes){
         int preferred=wanted;entries=routes;selected=-1;
         left.setVisibility(View.GONE);right.setVisibility(View.GONE);
-        int last=-1, x=120;
+        int last=-1,x=LEFT,width=cardWidth(routes);
         for(int i=0;i<items.length;i++){
             Item item=items[i];item.setVisibility(View.GONE);
             if(i>=routes.size()){item.entry=null;continue;}
-            WatchRoutes.Entry e=routes.get(i);int group=e.key<3?0:1;
+            WatchRoutes.Entry e=routes.get(i);int group=group(e.key);
             if(group!=last){
-                if(last>=0)x+=50;
+                if(last>=0)x+=GROUP_GAP;
                 TextView heading=group==0?left:right;
-                heading.setLayoutParams(pos(x,405,360,64));heading.setVisibility(View.VISIBLE);last=group;
+                heading.setLayoutParams(pos(x,405,width,64));heading.setVisibility(View.VISIBLE);last=group;
             }
             item.entry=e;item.setContentDescription(LABEL[e.key]);
-            item.setLayoutParams(pos(x,490,306,275));item.setVisibility(View.VISIBLE);item.invalidate();x+=330;
+            item.setLayoutParams(pos(x,TOP,width,HEIGHT));item.setVisibility(View.VISIBLE);item.invalidate();x+=width+GAP;
         }
         if(entries.isEmpty()){status.setText("未找到可用入口，按返回键回到桌面");return;}
         select(WatchRoutes.focus(entries,preferred));
@@ -201,13 +233,14 @@ public final class WatchHub extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy(){
+        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
         if(worker!=null){worker.shutdownNow();worker=null;}
         ui.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
         if(k==KeyEvent.KEYCODE_BACK){
-            if(down && e.getRepeatCount()==0){SkipService.endRoute();leaving=false;ui.removeCallbacks(leave);++order;finish();}
+            if(down && e.getRepeatCount()==0)exitToHome();
             return true;
         }
         if(k==KeyEvent.KEYCODE_DPAD_LEFT || k==KeyEvent.KEYCODE_DPAD_RIGHT){
@@ -245,7 +278,6 @@ public final class WatchHub extends Activity {
         private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
         private final Path triangle=new Path();
         private final Path bookmark=new Path();
-        private final Typeface face=Typeface.create("sans-serif-medium",Typeface.NORMAL);
         private WatchRoutes.Entry entry;
         Item(int index){
             super(WatchHub.this);setFocusable(true);setFocusableInTouchMode(true);setClickable(true);
@@ -259,17 +291,21 @@ public final class WatchHub extends Activity {
             bookmark.moveTo(-25,-36);bookmark.lineTo(25,-36);bookmark.lineTo(25,36);bookmark.lineTo(0,18);
             bookmark.lineTo(-25,36);bookmark.close();
             pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
-            pen.setTypeface(face);pen.setTextAlign(Paint.Align.CENTER);
+            pen.setTypeface(UiFont.medium(getContext()));pen.setTextAlign(Paint.Align.CENTER);
         }
         @Override protected void onDraw(Canvas c){
             if(entry==null)return;
             boolean on=isFocused();int id=entry.key;
-            c.save();c.scale(getWidth()/306f,getHeight()/275f);
-            pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xfff2f9fc:0xc515283b);
-            c.drawRoundRect(3,3,303,272,34,34,pen);
-            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(on?3:1.6f);
-            pen.setColor(on?0xffffffff:0x3fffffff);c.drawRoundRect(3,3,303,272,34,34,pen);
-            c.save();c.translate(153,103);pen.setColor(on?0xff15435a:TINT[id]);pen.setStrokeWidth(6);
+            float w=getWidth()/factor,h=getHeight()/factor,cx=w*.5f;
+            c.save();c.scale(factor,factor);
+            pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xfff3f8fc:0xb31a3046);
+            c.drawRoundRect(2,2,w-2,h-2,30,30,pen);
+            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(on?3:1.5f);
+            pen.setColor(on?0xffffffff:0x42ffffff);c.drawRoundRect(2,2,w-2,h-2,30,30,pen);
+            c.save();c.translate(cx,h*.35f);
+            float iconScale=h/246f;
+            c.scale(iconScale,iconScale);
+            pen.setColor(on?0xff15435a:TINT[id]);pen.setStrokeWidth(6);
             switch(id){
                 case 0:
                     c.drawArc(-35,-35,35,35,-143,292,false,pen);
@@ -285,10 +321,10 @@ public final class WatchHub extends Activity {
                     for(int i=-1;i<=1;i++){c.drawLine(-12,24*i,34,24*i,pen);c.drawCircle(-34,24*i,2,pen);}break;
             }
             c.restore();pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xff102d3c:0xfff1f7fc);
-            pen.setTextSize(36);c.drawText(LABEL[id],153,id==2 && on?194:211,pen);
+            pen.setTextSize(36);c.drawText(LABEL[id],cx,h*(id==2 && on?.715f:.785f),pen);
             if(id==2 && on){
                 pen.setColor(0xff286282);pen.setTextSize(24);
-                c.drawText("↑   "+CHANNEL_NAME[genre]+"   ↓",153,239,pen);
+                c.drawText("↑   "+CHANNEL_NAME[genre]+"   ↓",cx,h*.89f,pen);
             }
             c.restore();
         }
