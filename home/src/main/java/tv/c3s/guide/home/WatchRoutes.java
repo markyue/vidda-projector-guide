@@ -23,6 +23,11 @@ final class WatchRoutes {
         new Entry(4, "tv.c3s.guide.live", "tv.c3s.guide.live.Main", "tv.c3s.guide.live.CHANNELS", null)
     };
 
+    static Entry byKey(int key) {
+        for (Entry t : TABLE) if (t.key == key) return t;
+        return null;
+    }
+
     static List<Entry> available(Probe probe) {
         if (probe == null) return Collections.emptyList();
         List<Entry> out = new ArrayList<>();

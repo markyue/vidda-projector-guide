@@ -18,7 +18,7 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION
 MANIFEST = ROOT / "release" / VERSION / "manifest.json"
@@ -34,7 +34,7 @@ HEX = re.compile("[0-9a-f]{64}")
 def manifest():
     data = json.loads(MANIFEST.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
     require(data["version"] == VERSION and data["certificateSha256"] == CERT and
-            data["versionCode"] == 10000 and len(data["apks"]) == 3, "Unexpected release.")
+            data["versionCode"] == 10001 and len(data["apks"]) == 3, "Unexpected release.")
     entries = {e["package"]: e for e in data["apks"]}
     require(set(entries) == set(APPS), "Release app set differs.")
     for pkg, e in entries.items():

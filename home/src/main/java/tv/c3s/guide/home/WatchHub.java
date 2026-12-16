@@ -41,6 +41,10 @@ public final class WatchHub extends Activity {
     private TextView status,left,right;
     private FrameLayout root;
     private final Runnable unlock=()->opening=false;
+    // A category launch keeps this page drawn until the vendor window covers it
+    // (onStop), so the self-built Home is never exposed during a cold start.
+    private boolean leaving;
+    private final Runnable leave=()->{if(leaving && !isFinishing())finish();};
 
     private int px(float n){return Math.round(n*factor);}
     private FrameLayout.LayoutParams pos(float x,float y,float w,float h){
@@ -93,6 +97,12 @@ public final class WatchHub extends Activity {
         if(e.key==0 || e.key==1)out.putExtra("action",e.action);
         if(e.key==2)out.putExtra("New_Category_Id",CHANNEL_ID[genre]);
         return out;
+    }
+    // The same explicit category intent, for the in-app re-dispatch after a cold bounce.
+    static Intent categoryIntent(int item){
+        WatchRoutes.Entry e=WatchRoutes.byKey(2);
+        if(e==null || item<2 || item>4)return null;
+        return action(e).setComponent(new ComponentName(e.pkg,e.activity)).putExtra("New_Category_Id",CHANNEL_ID[item-2]);
     }
     private void explain(){
         if(wanted==2)status.setText(CHANNEL_NAME[genre]+"     ·     按上下键切换电影、电视剧和综艺，按确定打开");
@@ -159,8 +169,12 @@ public final class WatchHub extends Activity {
                     try{
                         startActivity(launch);
                         if(route.key==1)SkipService.selectFavorite();
-                        // A full live session should exit to Home, without a second confirmation.
-                        if(route.key>=3)finish();
+                        // A category launch stays drawn until the vendor window covers it.
+                        if(route.key==2){
+                            SkipService.beginRoute(genre+2);leaving=true;
+                            status.setText("正在打开"+CHANNEL_NAME[genre]+"…");
+                            ui.postDelayed(leave,8000);
+                        }else if(route.key>=3)finish();
                         else ui.postDelayed(unlock,750);
                         return;
                     }catch(RuntimeException changed){ SkipService.stopWatching(); }
@@ -173,6 +187,7 @@ public final class WatchHub extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();visible=true;opening=false;
+        if(leaving){leaving=false;ui.removeCallbacks(leave);}
         SkipService.stopWatching();
         if(worker==null)worker=Executors.newSingleThreadExecutor(r->new Thread(r,"VideoShortcuts"));
         discover();
@@ -181,6 +196,7 @@ public final class WatchHub extends Activity {
         visible=false;opening=false;order++;ui.removeCallbacks(unlock);super.onPause();
     }
     @Override protected void onStop(){
+        if(leaving && !isFinishing()){ui.removeCallbacks(leave);finish();}
         if(worker!=null){worker.shutdownNow();worker=null;}
         super.onStop();
     }
@@ -191,7 +207,7 @@ public final class WatchHub extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
         if(k==KeyEvent.KEYCODE_BACK){
-            if(down && e.getRepeatCount()==0){++order;finish();}
+            if(down && e.getRepeatCount()==0){SkipService.endRoute();leaving=false;ui.removeCallbacks(leave);++order;finish();}
             return true;
         }
         if(k==KeyEvent.KEYCODE_DPAD_LEFT || k==KeyEvent.KEYCODE_DPAD_RIGHT){

@@ -18,6 +18,7 @@ public final class ChecksTest {
     @Test public void reducedtest() throws Exception { ReducedTest.main(new String[0]); }
     @Test public void rulestest() throws Exception { RulesTest.main(new String[0]); }
     @Test public void skytest() throws Exception { SkyTest.main(new String[0]); }
+    @Test public void vodroutetest() throws Exception { VodRouteTest.main(new String[0]); }
     @Test public void watchroutestest() throws Exception { WatchRoutesTest.main(new String[0]); }
     @Test public void windowtest() throws Exception { WindowTest.main(new String[0]); }
 }

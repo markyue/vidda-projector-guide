@@ -2,11 +2,11 @@
 
 本文件给收到仓库链接的智能体使用。目标是让用户用遥控器稳定回到同一桌面，能打开原有视频应用，按需启用天气和开屏助手，按自己的授权清单看直播。设备配置和凭据由该用户自己持有。
 
-**版本 v1.0.0** · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
+**版本 v1.0.1** · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
 
 ## 1. 取得工具与检查目标
 
-- 取得 [v1.0.0 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.0.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
+- 取得 [v1.0.1 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.1.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
 - 确认用户拥有或管理设备，操作在当前授权范围内。只使用用户指定的目标。通过网络调试时，按本机屏幕显示的配对端口和调试端口操作，由机主核对指纹。禁止扫描局域网、猜 IP、自动接受配对、复制别人的调试密钥。
 - 让机主选择空闲时段，确认没有正在播放、升级、切换用户或正在进行的安装。先确认原厂主屏可用。设备端提示、无障碍或受限设置由本人判断和确认。
 - 命令示例使用 POSIX shell。Windows 使用 `py -3`，将变量换成本机参数。`TARGET` 是这次已授权连接的精确序列号。`PRIVATE` 是仓库外、不会同步到云端的本机私有目录，每轮使用新文件名。不要发送真实终端输出。
@@ -30,7 +30,7 @@ python3 tools/deploy.py fetch
 python3 tools/deploy.py -s "$TARGET" install
 ```
 
-`fetch` 只下载固定发行版并按仓库中的 [manifest.json](release/1.0.0/manifest.json) 校验 SHA-256。预演会列出 `KEEP` 和 `INSTALL`。出现冲突、未知原主屏或任何非零退出码就停在当前步骤。不要以卸载旧应用、强行覆盖或降级绕过失败。
+`fetch` 只下载固定发行版并按仓库中的 [manifest.json](release/1.0.1/manifest.json) 校验 SHA-256。预演会列出 `KEEP` 和 `INSTALL`。出现冲突、未知原主屏或任何非零退出码就停在当前步骤。不要以卸载旧应用、强行覆盖或降级绕过失败。
 
 已获安装授权且预演通过后运行以下命令，每条成功后再运行下一条。
 

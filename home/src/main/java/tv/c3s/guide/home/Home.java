@@ -45,6 +45,7 @@ public final class Home extends Activity {
     private Library.Tile transfer;
     private Library.Origins origins=new Library.Origins();
     private static final int WATCH=-6;
+    private static java.lang.ref.WeakReference<Home> self=new java.lang.ref.WeakReference<>(null);
     private static final int ROW=5, PAGE=15;
     private final Set<String> dirty=new LinkedHashSet<>();
     private final List<Card> cards=new ArrayList<>(PAGE);
@@ -158,6 +159,7 @@ public final class Home extends Activity {
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
+        self=new java.lang.ref.WeakReference<>(this);
         // Package-manager work can overlap view creation. Only its result touches views.
         load(true);
         tileText.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
@@ -608,13 +610,34 @@ public final class Home extends Activity {
         });
     }
     private void cancelOpen(){opening=false;ui.removeCallbacks(releaseOpen);}
+    // Called by SkipService when 聚好看's own launcher covers a pending category route.
+    // One start: Home (clearing a stale vendor page above it in this task) plus the
+    // category on top, so BACK from the category lands on this Home, not the vendor one.
+    static boolean redirect(int item){
+        Home h=self.get();
+        Intent target=WatchHub.categoryIntent(item);
+        if(h==null || target==null || h.isFinishing() || h.isDestroyed())return false;
+        Intent home=new Intent(h,Home.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try{h.startActivities(new Intent[]{home,target});return true;}
+        catch(RuntimeException unavailable){return false;}
+    }
     @Override protected void onNewIntent(Intent i){
+        boolean late=i!=null && i.hasExtra("local.category.replay");
+        int pendingCategory=-1;
+        // A shell replay that lost the race with the in-app re-dispatch must not strand
+        // the user on Home: re-open the same category once through WatchHub.
+        if(late && SkipService.route.recentRedirect(SystemClock.uptimeMillis()))pendingCategory=SkipService.route.item();
         super.onNewIntent(i);setIntent(i);discardEarly();cancelOpen();collapseWeather();SkipService.stopWatching();
+        if(pendingCategory>=2 && pendingCategory<=4){
+            Intent target=WatchHub.categoryIntent(pendingCategory);
+            if(target!=null)try{startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));}catch(RuntimeException ignored){}
+        }
         if(!tiles.isEmpty() && page!=0)change(0,0);
         else if(focus<0 && !cards.isEmpty())move(0);
     }
     @Override protected void onResume(){
-        super.onResume();awake=true;SkipService.stopWatching();
+        super.onResume();awake=true;SkipService.stopWatching();SkipService.endRoute();
         load();
         if(laidOut)fill();
         updateTime.run();
@@ -631,6 +654,7 @@ public final class Home extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy(){
+        if(self.get()==this)self.clear();
         artGeneration++;climate.close();worker.shutdownNow();extras.shutdownNow();ui.removeCallbacksAndMessages(null);
         if(launcherApps!=null)try{launcherApps.unregisterCallback(changes);}catch(RuntimeException ignored){}
         try{unregisterReceiver(changedPackages);}catch(IllegalArgumentException ignored){}

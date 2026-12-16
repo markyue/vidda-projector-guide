@@ -1,0 +1,25 @@
+{
+  "version": "1.0.1",
+  "versionCode": 10001,
+  "apks": [
+    {
+      "package": "tv.c3s.guide.home",
+      "file": "C3S-Home-1.0.1.apk",
+      "sha256": "f9db6796ff49dfbe3b2b93fecf49dcda69e77bbed0f76d7ca835247f0433b50d",
+      "bytes": 238499
+    },
+    {
+      "package": "tv.c3s.guide.live",
+      "file": "C3S-Live-1.0.1.apk",
+      "sha256": "37214933f50fa88a2dec14ab2fd22f9900fc17d665a03da39a690275625c80b6",
+      "bytes": 572006
+    },
+    {
+      "package": "tv.c3s.guide.weather",
+      "file": "C3S-Weather-1.0.1.apk",
+      "sha256": "637e18c9f0d49da83647fa74dbc9e6175f7d75121922e476f17920197cc450df",
+      "bytes": 37683
+    }
+  ],
+  "certificateSha256": "878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b"
+}

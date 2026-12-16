@@ -31,7 +31,7 @@ public class WatchHubTest {
     @Before public void setup(){
         context=RuntimeEnvironment.getApplication();pm=shadowOf(context.getPackageManager());
     }
-    @After public void close(){if(controller!=null)controller.close();WatchHub.background(null);}
+    @After public void close(){if(controller!=null)controller.close();SkipService.route.end();WatchHub.background(null);}
     ActivityInfo add(WatchRoutes.Entry e,String target){
         ComponentName name=new ComponentName(e.pkg,target);
         ActivityInfo activity=pm.addActivityIfNotPresent(name);
@@ -92,8 +92,14 @@ public class WatchHubTest {
                 assertEquals(1,it.getExtras().size());assertEquals(3,it.getIntExtra("New_Category_Id",-1));
             }else assertNull(it.getExtras());
             assertFalse(it.hasCategory(Intent.CATEGORY_HOME));assertNull(shadowOf(a).getNextStartedActivity());
-            if(i>=3){
-                assertTrue("exit live directly to home",a.isFinishing());
+            if(i>=2){
+                if(i==2){
+                    assertFalse("category stays drawn until covered",a.isFinishing());
+                    assertTrue("in-app route armed",SkipService.route.pending(SystemClock.uptimeMillis()));
+                    assertEquals(i,SkipService.route.item());
+                    controller.pause().stop();
+                }
+                assertTrue("category/live exits directly to home",a.isFinishing());
                 controller.close();controller=null;open(0);
                 for(int j=0;j<i;j++)press(22);
             }else{
@@ -107,12 +113,20 @@ public class WatchHubTest {
     @Test public void onlyVerifiedGenresAndKeepSelection()throws Exception{
         open(4);
         capture("watch-genre");
-        for(int id:new int[]{1,4,3}){
-            press(20);press(23);settle();
+        int[] ids={1,4,3}, downs={1,2,3};
+        for(int n=0;n<ids.length;n++){
+            for(int d=0;d<downs[n];d++)press(20);
+            press(23);settle();
             Intent out=shadowOf(a).getNextStartedActivity();
+            int id=ids[n];
             assertEquals("影片分类",selected());
             assertEquals(id,out.getIntExtra("New_Category_Id",-1));
-            controller.pause().stop().restart().start().resume().visible().windowFocusChanged(true);settle();
+            assertFalse("category stays drawn until covered",a.isFinishing());
+            assertTrue("in-app route armed",SkipService.route.pending(SystemClock.uptimeMillis()));
+            assertEquals(downs[n]%3+2,SkipService.route.item());
+            controller.pause().stop();
+            assertTrue("category exits to home once covered",a.isFinishing());
+            controller.close();controller=null;open(4);
         }
         press(19);press(23);settle();
         assertEquals(4,shadowOf(a).getNextStartedActivity().getIntExtra("New_Category_Id",-1));

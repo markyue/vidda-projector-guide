@@ -18,6 +18,33 @@ import java.io.PrintWriter;
 
 public final class SkipService extends AccessibilityService {
     static volatile SkipService running;
+    // 聚好看 category routing (see VodRoute). Main-looper only.
+    static final VodRoute route=new VodRoute();
+    private volatile int routeEvents,routeRedirects,routeHomes;
+    private final Handler routeUi=new Handler(android.os.Looper.getMainLooper());
+    static void beginRoute(int item){route.begin(item,SystemClock.uptimeMillis());}
+    static void endRoute(){route.end();}
+    // Diagnostics only: the last few 聚好看 event types and class names (no text).
+    private final String[] vodSeen=new String[8];private int vodNext;
+    private void noteVod(int type,String cls){vodSeen[vodNext++%vodSeen.length]=type+":"+cls+"@"+(SystemClock.uptimeMillis()%100000);}
+    private void vodWindow(String cls){
+        routeEvents++;
+        int action=route.window(VodRoute.PKG,cls,SystemClock.uptimeMillis());
+        if(action==VodRoute.REDIRECT){
+            routeRedirects++;
+            final int item=route.item();
+            // The in-app path owns this route now.
+            routeUi.postDelayed(()->{
+                if(running!=this || route.item()!=item || !route.pending(SystemClock.uptimeMillis()))return;
+                if(Home.redirect(item))return;
+                android.content.Intent t=WatchHub.categoryIntent(item);
+                if(t!=null)try{startActivity(t.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK|android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));}catch(RuntimeException ignored){}
+            },VodRoute.SETTLE_MS);
+        }else if(action==VodRoute.HOME){
+            routeHomes++;
+            performGlobalAction(GLOBAL_ACTION_HOME);
+        }
+    }
     static final String PREF="choice";
     // A single serial lane shared by service instances. It has no idle polling
     // or service reference. Keep it available for late GPU/HardwareBuffer cleanup.
@@ -239,6 +266,12 @@ public final class SkipService extends AccessibilityService {
             cls.endsWith(".CommentCalenderActivity") || cls.endsWith(".BrowserStandardActivity");
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e){
+        // 聚好看 events are only used for category routing; nothing else sees them.
+        if(e.getPackageName()!=null && VodRoute.PKG.contentEquals(e.getPackageName())){
+            if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)noteVod(e.getEventType(),String.valueOf(e.getClassName()));
+            if(e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && running==this)vodWindow(String.valueOf(e.getClassName()));
+            return;
+        }
         if(!active()||e.getPackageName()==null)return;
         String who=e.getPackageName().toString();
         boolean change=e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
@@ -637,6 +670,9 @@ public final class SkipService extends AccessibilityService {
             " intervalDenied="+rateErrors+" deferred="+held+" hintMs="+firstHintMs+" actionMs="+actionMs+
             " err="+error+" top="+top+" bottom="+bottom+" score="+score+" checks="+checks+
             " begins="+begins+" noRoot="+noRoot+" otherRoot="+otherRoot+" blocked="+blocked+
-            " badWindow="+badWindow+" homeStops="+homeStops+" cropsFailed="+missedCrop+" promo="+promo+" matched="+matches+" keys="+(prefs==null?0:prefs.getInt("sent",0)));
+            " badWindow="+badWindow+" homeStops="+homeStops+" cropsFailed="+missedCrop+" promo="+promo+" matched="+matches+" keys="+(prefs==null?0:prefs.getInt("sent",0))+" route="+routeEvents+"/"+routeRedirects+"/"+routeHomes+"/"+route.item());
+        StringBuilder seen=new StringBuilder("C3S-VOD");
+        for(int i=0;i<vodSeen.length;i++){String s=vodSeen[(vodNext+i)%vodSeen.length];if(s!=null)seen.append(' ').append(s);}
+        w.println(seen);
     }
 }
