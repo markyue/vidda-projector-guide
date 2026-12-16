@@ -4,11 +4,20 @@
 
 **版本 v1.0.1** · [安装和恢复](docs/Install.md) · [直播导入](docs/Live.md) · [可逆精简](tools/README.md) · [源代码构建](docs/Build.md)
 
+## 桌面与厂商组件说明
+
+本项目的目标就是用自制的轻桌面替换厂家桌面：把轻桌面（`tv.c3s.guide.home`）设为默认主屏，并按需冻结厂家预装的冗余组件。设置默认主屏和冻结厂家冗余组件都属于本项目范围。
+
+- **默认主屏是自制轻桌面。** 在样机上，HOME 角色的持有者是轻桌面；这套固件的 `persist.vt.use_home_pkg` 也指向轻桌面。按主页键回到的是轻桌面。
+- **厂家冗余组件可以冻结。** 样机上已冻结约 30 个厂家预装包，类别包括其他厂家桌面（当贝桌面）、应用市场、海信的广告、演示、语音、消息推送、上报等服务，以及系统“设置”应用。
+- **海信 Vidda 上的“原厂桌面”就是聚好看自带的桌面。** 它是 `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`，和电影、电视剧、综艺等插件页面在同一个 APK 里（聚好看是这些插件的 RePlugin 宿主）。冻结其他组件后，系统里仍能作为主屏的只剩它和开机向导 `com.android.provision`。它不是默认主屏；它需要保持启用，只是因为禁用聚好看会让视频播放不可用。不要修改或重新签名聚好看 APK。
+- **恢复方法（操作说明）。** 重新启用被冻结的包：`adb -s "$TARGET" shell pm enable --user 0 <包名>`；如果该包是为当前用户卸载的，改用 `adb -s "$TARGET" shell pm install-existing --user 0 <包名>`。把默认主屏切回之前的主屏：`adb -s "$TARGET" shell cmd package set-home-activity --user 0 <之前的主屏组件>`，或用部署记录执行 `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply`。
+
 ## 1. 取得工具与检查目标
 
 - 取得 [v1.0.1 源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.0.1.zip)，解压并进入含本文件的根目录。使用 Python 3.9+ 和可信的 Android SDK Platform-Tools。安装发行包不需要 Java、Gradle、开发者私钥或 GitHub 登录。
 - 确认用户拥有或管理设备，操作在当前授权范围内。只使用用户指定的目标。通过网络调试时，按本机屏幕显示的配对端口和调试端口操作，由机主核对指纹。禁止扫描局域网、猜 IP、自动接受配对、复制别人的调试密钥。
-- 让机主选择空闲时段，确认没有正在播放、升级、切换用户或正在进行的安装。先确认原厂主屏可用。设备端提示、无障碍或受限设置由本人判断和确认。
+- 让机主选择空闲时段，确认没有正在播放、升级、切换用户或正在进行的安装。先确认当前主屏可用，并阅读上面的[桌面与厂商组件说明](#桌面与厂商组件说明)。设备端提示、无障碍或受限设置由本人判断和确认。
 - 命令示例使用 POSIX shell。Windows 使用 `py -3`，将变量换成本机参数。`TARGET` 是这次已授权连接的精确序列号。`PRIVATE` 是仓库外、不会同步到云端的本机私有目录，每轮使用新文件名。不要发送真实终端输出。
 
 ```sh
@@ -43,7 +52,7 @@ python3 tools/deploy.py -s "$TARGET" preview --state "$STATE" --apply
 
 ## 3. 切换主页并按需启用功能
 
-已获切换主屏授权且试开通过后再运行。厂商不允许修改时保留原主屏，尝试系统提供的默认应用界面。原厂桌面始终保留启用。
+已获切换主屏授权且试开通过后再运行。本步骤把轻桌面设为默认主屏。若命令方式未生效而系统提供“默认应用”界面，可以在其中选择轻桌面。
 
 ```sh
 python3 tools/deploy.py -s "$TARGET" home --state "$STATE" --apply
@@ -70,11 +79,11 @@ python3 tools/vidda_lite.py -s "$TARGET" plan --profile ads --apply --backup "$P
 python3 tools/vidda_lite.py -s "$TARGET" verify --backup "$PRIVATE/ads.json"
 ```
 
-无合格项时不会创建备份，跳过对应验证。不要自动重启、刷机、提权、锁频、改温控、改 DRM、替换视频客户端或禁用原厂主屏。出现功能回归立即回退。获准重启时，启动后和约三分钟后分别复查主屏、授权、播放和后台状态。
+无合格项时不会创建备份，跳过对应验证。不要自动重启、刷机、提权、锁频、改温控、改 DRM 或替换视频客户端。聚好看保持启用，原因见[桌面与厂商组件说明](#桌面与厂商组件说明)。出现功能回归立即回退。获准重启时，启动后和约三分钟后分别复查主屏、授权、播放和后台状态。
 
 ## 5. 回退和交付
 
-按变更逆序回退。用真实存在的原记录替换示例路径。先预演，确认目标一致，再应用。若只做了应用部署，跳过第一组。保留工作正常的原厂桌面，先在设置里关闭本次开启的助手。
+按变更逆序回退。用真实存在的原记录替换示例路径。先预演，确认目标一致，再应用。若只做了应用部署，跳过第一组。回退前先在设置里关闭本次开启的助手。
 
 ```sh
 python3 tools/vidda_lite.py -s "$TARGET" restore --backup "$PRIVATE/ads.json"
@@ -92,4 +101,13 @@ python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply
 
 ## English handoff
 
-Use the pinned source archive and release together. Review the commands above in order. `fetch` is host-only. `inspect` and `verify` are read-only. Other device commands need `--apply` for writes. Never enroll accessibility, add streaming endpoints or tune system packages by default. Preserve the original launcher, protect private journals, and distinguish tests on this target from reference measurements.
+Use the pinned source archive and release together. Review the commands above in order. `fetch` is host-only. `inspect` and `verify` are read-only. Other device commands need `--apply` for writes. Never enroll accessibility, add streaming endpoints or tune system packages by default. Setting the light launcher as the default HOME and freezing vendor bloat are in scope; see "Launcher and vendor components" below. Protect private journals, and distinguish tests on this target from reference measurements.
+
+## Launcher and vendor components
+
+The goal of this project is to replace the vendor launcher with the community light launcher: set the light launcher (`tv.c3s.guide.home`) as the default HOME, and optionally freeze redundant vendor packages. Setting the default HOME and freezing vendor bloat are both in scope.
+
+- **The default HOME is the light launcher.** On the reference device the HOME role holder is the light launcher, and this firmware's `persist.vt.use_home_pkg` also points to it. The HOME key returns to the light launcher.
+- **Vendor bloat can be frozen.** About 30 vendor packages are frozen on the reference device: another vendor launcher (Dangbei launcher), an app market, Hisense ad, demo, voice, message-push and reporting services, and the system Settings app.
+- **On Hisense Vidda, the "original launcher" is the launcher built into the 聚好看 video app.** It is `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`, in the same APK as the movie, series and variety plugin pages (聚好看 is the RePlugin host for those plugins). After the other packages are frozen, the only remaining HOME-capable activities are this one and the setup wizard `com.android.provision`. It is not the default HOME; it stays enabled only because disabling 聚好看 would break video playback. Do not modify or re-sign the 聚好看 APK.
+- **Recovery (how-to).** Re-enable a frozen package with `adb -s "$TARGET" shell pm enable --user 0 <package>`, or `adb -s "$TARGET" shell pm install-existing --user 0 <package>` if it was uninstalled for the user. Switch the default HOME back with `adb -s "$TARGET" shell cmd package set-home-activity --user 0 <previous HOME component>`, or run `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply` with the deployment journal.

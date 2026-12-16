@@ -83,7 +83,7 @@ The hardware, OS, user and two build values above are mandatory for writes. The 
 
 - `com.hisense.widget.pro`、`com.ju.tv.audio`、`com.jamdeo.calendar` 在参考清单中被列为非系统，永不改动。These three were classified as non-system and are observation-only.
 - `com.hisense.business.ad`、`com.hisense.service.hproxy` 在首次观察前已经停用，未作为工具操作目标。These two were already disabled before the reference inspection and are outside all profiles.
-- 不卸载，不清应用数据，不改桌面、引导、自启名单、按键绑定、蓝牙、代理、DRM、显示、温控或无障碍配置。No uninstall, app-data clearing, launcher changes, boot changes, autostart-list edits, key mappings, Bluetooth, proxy, DRM, display, thermal or accessibility changes are performed by this tool.
+- 不卸载，不清应用数据，不改引导、自启名单、按键绑定、蓝牙、代理、DRM、显示、温控或无障碍配置。这个工具本身不切换默认主屏，默认主屏由部署工具设置。This tool itself does not switch the default HOME; the deployment tool does that. No uninstall, app-data clearing, boot changes, autostart-list edits, key mappings, Bluetooth, proxy, DRM, display, thermal or accessibility changes are performed by this tool.
 
 <a id="en"></a>
 

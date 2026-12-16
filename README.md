@@ -10,7 +10,7 @@
 
 ## 把这句话发给智能体
 
-> 请读取 https://github.com/markyue/vidda-c3s-guide 的 AGENTS.md，按 v1.0.1 给我的 Vidda C3S 部署三个应用。先核对设备和安装包，记录原桌面，试开通过后再切换主页。帮我设置天气，说明开屏助手权限。直播只用我自己提供的清单，没有就留空。先预演精简，保留原厂桌面和 DRM，最后验收并告诉我怎么恢复。
+> 请读取 https://github.com/markyue/vidda-c3s-guide 的 AGENTS.md，按 v1.0.1 给我的 Vidda C3S 部署三个应用。先核对设备和安装包，记录原桌面，试开通过后再切换主页。帮我设置天气，说明开屏助手权限。直播只用我自己提供的清单，没有就留空。把轻桌面设为默认主屏；先预演精简，可以冻结厂家冗余组件，保留 DRM，最后验收并告诉我怎么恢复。桌面和厂商组件的情况见“桌面与厂商组件说明”。
 
 ## 直接安装
 
@@ -24,7 +24,7 @@
 
 **直播初始为空。** 自备有权使用的 M3U、TXT 或 HTTPS 清单订阅。没有内置频道、线路、订阅地址或远程备用目录。无文件选择器的电视可以用配套工具传入清单。[导入与更新](docs/Live.md)
 
-**先试开再设默认。** 保留原厂桌面。没有无障碍授权也能用桌面和直播。助手仅处理部分视频应用中可识别的关闭提示，不能保证跳过所有广告。自动确认退出需要另行开启。影视入口依赖设备上已有的官方客户端、账号及服务权限。
+**先试开再设默认。** 试开通过后把轻桌面设为默认主屏；桌面和厂商组件的情况见下面的[桌面与厂商组件说明](#桌面与厂商组件说明)。没有无障碍授权也能用桌面和直播。助手仅处理部分视频应用中可识别的关闭提示，不能保证跳过所有广告。自动确认退出需要另行开启。影视入口依赖设备上已有的官方客户端、账号及服务权限。
 
 ## 怎样复现和检查
 
@@ -33,12 +33,31 @@
 - [直播](docs/Live.md) 说明清单格式、换台策略、可选更新和如何定位卡顿。
 - [系统精简工具](tools/README.md) 默认只读。仅在已核对的固件上按档停用，逐项记录原值。另见[手工检查方法](docs/Optimize.md)。
 - [测试记录](docs/Results.md) 区分开发版真机实测和公开版离线测试。不同固件、信号和网络会改变结果。
+
+## 桌面与厂商组件说明
+
+本项目的目标就是用自制的轻桌面替换厂家桌面：把轻桌面（`tv.c3s.guide.home`）设为默认主屏，并按需冻结厂家预装的冗余组件。设置默认主屏和冻结厂家冗余组件都属于本项目范围。
+
+- **默认主屏是自制轻桌面。** 在样机上，HOME 角色的持有者是轻桌面；这套固件的 `persist.vt.use_home_pkg` 也指向轻桌面。按主页键回到的是轻桌面。
+- **厂家冗余组件可以冻结。** 样机上已冻结约 30 个厂家预装包，类别包括其他厂家桌面（当贝桌面）、应用市场、海信的广告、演示、语音、消息推送、上报等服务，以及系统“设置”应用。
+- **海信 Vidda 上的“原厂桌面”就是聚好看自带的桌面。** 它是 `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`，和电影、电视剧、综艺等插件页面在同一个 APK 里（聚好看是这些插件的 RePlugin 宿主）。冻结其他组件后，系统里仍能作为主屏的只剩它和开机向导 `com.android.provision`。它不是默认主屏；它需要保持启用，只是因为禁用聚好看会让视频播放不可用。不要修改或重新签名聚好看 APK。
+- **恢复方法（操作说明）。** 重新启用被冻结的包：`adb -s "$TARGET" shell pm enable --user 0 <包名>`；如果该包是为当前用户卸载的，改用 `adb -s "$TARGET" shell pm install-existing --user 0 <包名>`。把默认主屏切回之前的主屏：`adb -s "$TARGET" shell cmd package set-home-activity --user 0 <之前的主屏组件>`，或用部署记录执行 `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply`。
+
 - [从源码构建](docs/Build.md) 覆盖三个模块、测试和自行签名。项目代码采用 [MIT](LICENSE)，第三方数据和组件另见[许可说明](NOTICE.md)。
 
 ## English
 
 A remote-first Android TV launcher, an optional weather service and a bring-your-own-playlist live TV player for the Hisense Vidda C3S. The UI is in Chinese. The complete deployment targets Android 14. The standalone player supports Android 8.0 and later.
 
-Use [the release](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.0.1), verify the [hashes](release/1.0.1/SHA256SUMS) and install Weather, Live, then Home. Test Home before selecting it as default. Keep the original launcher enabled. Accessibility, weather, subscription refresh and system tuning are optional. **No channels, stream endpoints or default subscriptions are included.** Import your own authorized playlist.
+Use [the release](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.0.1), verify the [hashes](release/1.0.1/SHA256SUMS) and install Weather, Live, then Home. Test Home before selecting it as default, then set the light launcher as the default HOME; see [Launcher and vendor components](#launcher-and-vendor-components). Accessibility, weather, subscription refresh and system tuning are optional. **No channels, stream endpoints or default subscriptions are included.** Import your own authorized playlist.
 
 Agents should read [AGENTS.md](AGENTS.md) first. The [tuning CLI](tools/README.md#en) supports dry runs and per-device rollback. [Build instructions](docs/Build.md) and [test results](docs/Results.md) distinguish reference-device observations from release checks. Independent community project, unaffiliated with device manufacturers or content providers.
+
+## Launcher and vendor components
+
+The goal of this project is to replace the vendor launcher with the community light launcher: set the light launcher (`tv.c3s.guide.home`) as the default HOME, and optionally freeze redundant vendor packages. Setting the default HOME and freezing vendor bloat are both in scope.
+
+- **The default HOME is the light launcher.** On the reference device the HOME role holder is the light launcher, and this firmware's `persist.vt.use_home_pkg` also points to it. The HOME key returns to the light launcher.
+- **Vendor bloat can be frozen.** About 30 vendor packages are frozen on the reference device: another vendor launcher (Dangbei launcher), an app market, Hisense ad, demo, voice, message-push and reporting services, and the system Settings app.
+- **On Hisense Vidda, the "original launcher" is the launcher built into the 聚好看 video app.** It is `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity`, in the same APK as the movie, series and variety plugin pages (聚好看 is the RePlugin host for those plugins). After the other packages are frozen, the only remaining HOME-capable activities are this one and the setup wizard `com.android.provision`. It is not the default HOME; it stays enabled only because disabling 聚好看 would break video playback. Do not modify or re-sign the 聚好看 APK.
+- **Recovery (how-to).** Re-enable a frozen package with `adb -s "$TARGET" shell pm enable --user 0 <package>`, or `adb -s "$TARGET" shell pm install-existing --user 0 <package>` if it was uninstalled for the user. Switch the default HOME back with `adb -s "$TARGET" shell cmd package set-home-activity --user 0 <previous HOME component>`, or run `python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --apply` with the deployment journal.
