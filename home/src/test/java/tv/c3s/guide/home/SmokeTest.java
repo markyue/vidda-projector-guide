@@ -26,7 +26,7 @@ public class SmokeTest {
             }
             View root=controller.get().findViewById(android.R.id.content);
             assertNotNull(root.findFocus());
-            assertEquals("更多应用",root.findFocus().getContentDescription());
+            assertEquals("控制中心",root.findFocus().getContentDescription());
         }
     }
 }

@@ -23,8 +23,8 @@ import java.util.concurrent.Executors;
 
 /** A private, user-initiated route picker. No media, account or history data crosses this page. */
 public final class WatchHub extends Activity {
-    private static final int LEFT=102, SPAN=1920-2*LEFT, TOP=482;
-    private static final int GAP=20, GROUP_GAP=36, HEIGHT=246, MAX_WIDTH=364;
+    private static final int LEFT=130, SPAN=1920-2*LEFT, TOP=516;
+    private static final int GAP=54, GROUP_GAP=18, HEIGHT=216, MAX_WIDTH=318;
     // Keep both edges inside the TV safe area. Let partial installations use
     // wider cards, without distorting their glyphs or stretching a lone card.
     private static int group(int key){return key<3?0:1;}
@@ -43,7 +43,6 @@ public final class WatchHub extends Activity {
     private static final int[] CHANNEL_ID={3,1,4};
     private static final String[] CHANNEL_NAME={"电影","电视剧","综艺"};
     private int genre;
-    private static final int[] TINT={0xff9ae5d7,0xffffd8ae,0xffa7d5ff,0xffffbdbc,0xffb9c6ff};
     private static WeakReference<Bitmap> cached=new WeakReference<>(null);
     static void background(Bitmap wallpaper){cached=new WeakReference<>(wallpaper);}
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -83,9 +82,9 @@ public final class WatchHub extends Activity {
     }
     private TextView label(String s,int size,int color,boolean bold){
         TextView v=new TextView(this);v.setText(s);v.setSingleLine(true);v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setTypeface(bold?UiFont.medium(this):Typeface.SANS_SERIF);
+        v.setTypeface(bold?Typeface.create(Typeface.SANS_SERIF,700,false):Typeface.SANS_SERIF);
         v.setTextSize(0,px(size));v.setTextColor(color);v.setIncludeFontPadding(false);
-        v.setShadowLayer(px(8),0,px(2),0x53000000);return v;
+        v.setShadowLayer(px(8),0,px(2),0xa8000000);return v;
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -95,19 +94,17 @@ public final class WatchHub extends Activity {
         }
         factor=Math.min(getResources().getDisplayMetrics().widthPixels/1920f,getResources().getDisplayMetrics().heightPixels/1080f);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        root=new FrameLayout(this);root.setClipChildren(false);root.setBackgroundColor(0xff102538);
+        root=new FrameLayout(this);root.setClipChildren(false);root.setBackgroundColor(0xffcbd9e5);
         root.addView(new Scene(cached.get()),new FrameLayout.LayoutParams(-1,-1));
-        root.addView(label("影视直达",76,0xfffafcff,true),pos(LEFT-4,140,760,110));
-        status=label("正在查找可用入口",32,0xe6edf6ff,false);
-        root.addView(status,pos(LEFT,252,SPAN,65));
+        root.addView(label("影视直达",76,TvTheme.TEXT,true),pos(LEFT-4,140,760,110));
+        status=label("正在查找可用入口",32,0xdfeff4ff,false);
+        root.addView(status,pos(LEFT,276,SPAN,65));
         left=label("聚好看",34,0xfff2f7fb,true);right=label("电视直播",34,0xfff2f7fb,true);
         left.setVisibility(View.GONE);right.setVisibility(View.GONE);
         root.addView(left,pos(LEFT,405,380,64));root.addView(right,pos(1180,405,380,64));
         for(int i=0;i<items.length;i++){
             items[i]=new Item(i);root.addView(items[i],pos(LEFT,TOP,MAX_WIDTH,HEIGHT));
         }
-        TextView footer=label("按返回键回到桌面",28,0xcdd6e6ed,false);
-        root.addView(footer,pos(LEFT,916,880,60));
         setContentView(root);
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);
@@ -267,11 +264,11 @@ public final class WatchHub extends Activity {
         Scene(Bitmap b){super(WatchHub.this);coast=b;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
             bounds.set(0,0,w,h);
-            shade=new LinearGradient(0,0,w*.48f,h,new int[]{0xb5071826,0x95112639,0xf0071728},null,Shader.TileMode.CLAMP);
+            shade=new LinearGradient(0,0,w*.48f,h,new int[]{0x28000000,0x1c000000,0x04000000},null,Shader.TileMode.CLAMP);
         }
         @Override protected void onDraw(Canvas c){
             if(coast!=null && !coast.isRecycled()){paint.setShader(null);c.drawBitmap(coast,null,bounds,paint);}
-            paint.setShader(shade);c.drawRect(bounds,paint);
+            paint.setShader(shade);c.drawRect(bounds,paint);paint.setShader(null);
         }
     }
     private final class Item extends View {
@@ -284,6 +281,7 @@ public final class WatchHub extends Activity {
             setDefaultFocusHighlightEnabled(false);setVisibility(GONE);
             setOnClickListener(v->open(index));
             setOnFocusChangeListener((v,focused)->{
+                TvTheme.scale(v,focused?TvTheme.SCALE:1f);
                 if(focused && entry!=null){selected=index;wanted=entry.key;explain();}
                 invalidate();
             });
@@ -291,21 +289,22 @@ public final class WatchHub extends Activity {
             bookmark.moveTo(-25,-36);bookmark.lineTo(25,-36);bookmark.lineTo(25,36);bookmark.lineTo(0,18);
             bookmark.lineTo(-25,36);bookmark.close();
             pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
-            pen.setTypeface(UiFont.medium(getContext()));pen.setTextAlign(Paint.Align.CENTER);
+            pen.setTypeface(Typeface.create(Typeface.SANS_SERIF,700,false));pen.setTextAlign(Paint.Align.CENTER);
         }
         @Override protected void onDraw(Canvas c){
             if(entry==null)return;
             boolean on=isFocused();int id=entry.key;
             float w=getWidth()/factor,h=getHeight()/factor,cx=w*.5f;
             c.save();c.scale(factor,factor);
-            pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xfff3f8fc:0xb31a3046);
-            c.drawRoundRect(2,2,w-2,h-2,30,30,pen);
-            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(on?3:1.5f);
-            pen.setColor(on?0xffffffff:0x42ffffff);c.drawRoundRect(2,2,w-2,h-2,30,30,pen);
+            TvTheme.shadow(c,pen,w,h,TvTheme.RADIUS,on);
+            pen.setColor(on?0xf5ffffff:0xdaf6faff);
+            c.drawRoundRect(0,0,w,h,TvTheme.RADIUS,TvTheme.RADIUS,pen);
+            TvTheme.finish(c,pen,w,h,TvTheme.RADIUS,on);
+            pen.setStyle(Paint.Style.STROKE);
             c.save();c.translate(cx,h*.35f);
             float iconScale=h/246f;
             c.scale(iconScale,iconScale);
-            pen.setColor(on?0xff15435a:TINT[id]);pen.setStrokeWidth(6);
+            pen.setColor(on?0xff243953:0xff344558);pen.setStrokeWidth(6);
             switch(id){
                 case 0:
                     c.drawArc(-35,-35,35,35,-143,292,false,pen);
@@ -320,7 +319,7 @@ public final class WatchHub extends Activity {
                 default:
                     for(int i=-1;i<=1;i++){c.drawLine(-12,24*i,34,24*i,pen);c.drawCircle(-34,24*i,2,pen);}break;
             }
-            c.restore();pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xff102d3c:0xfff1f7fc);
+            c.restore();pen.setStyle(Paint.Style.FILL);pen.setColor(on?0xff142033:0xff2d3948);
             pen.setTextSize(36);c.drawText(LABEL[id],cx,h*(id==2 && on?.715f:.785f),pen);
             if(id==2 && on){
                 pen.setColor(0xff286282);pen.setTextSize(24);

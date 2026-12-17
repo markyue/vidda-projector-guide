@@ -32,6 +32,16 @@ public class ClockPanelTest {
     @After public void cleanup(){preferences.edit().clear().commit();}
     private boolean press(int code){return panel.key(new KeyEvent(KeyEvent.ACTION_DOWN,code));}
     private int weight(){return clock.getTypeface().getWeight();}
+    @Test public void accessibilityClickCommitsOnceAndLeavesRemoteFocusAlone(){
+        assertFalse(panel.performClick());
+        panel.show();press(22);press(20);press(22);
+        assertTrue(panel.isClickable());assertFalse(panel.isFocusable());
+        assertTrue(panel.performAccessibilityAction(
+            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));
+        assertEquals(600,preferences.getInt("weight",-1));
+        assertEquals(3,preferences.getInt("size",-1));
+        assertFalse(panel.isOpen());assertFalse(panel.performClick());assertEquals(1,closed);
+    }
     @Test public void previewIsReversibleAndNeverTakesFocus(){
         assertEquals(500,weight());assertFalse(panel.isOpen());assertFalse(press(22));
         panel.show();assertTrue(panel.isOpen());assertFalse(panel.isFocusable());

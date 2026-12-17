@@ -41,22 +41,34 @@ final class Aerial {
     private boolean resumed, automatic, scheduled, manual, swallowTouch;
     private int swallowed=KeyEvent.KEYCODE_UNKNOWN;
     private long idleSince, requested, firstMs=-1;
-    private int starts, errors, stops;
+    private int starts, errors, stops,decodedWidth,decodedHeight,bufferWidth,bufferHeight;
+    private boolean resolved,awaitingBack;
     boolean motion, full;
 
     Aerial(Activity owner, FrameLayout stage, View chrome, View backdrop, BooleanSupplier ready){
         this.owner=owner;this.stage=stage;this.chrome=chrome;this.backdrop=backdrop;this.ready=ready;
     }
     void asset(File f,boolean sample){
+        if(resolved){
+            boolean requested=showing();
+            cancelAlarm();stop();
+            awaitingBack=requested;
+            decodedWidth=decodedHeight=bufferWidth=bufferHeight=0;
+            firstMs=-1;
+        }
         movie=f;bundled=sample;
-        if(resumed)arm();
+        assetReady();
     }
     private boolean available(){return movie!=null || bundled;}
+    private void assetReady(){
+        resolved=true;boolean request=awaitingBack;awaitingBack=false;
+        if(resumed && !(request && begin(true)))arm();
+    }
     void resume(boolean allow){
         automatic=allow;resumed=true;arm();
     }
     void pause(){
-        resumed=false;swallowed=KeyEvent.KEYCODE_UNKNOWN;swallowTouch=false;
+        resumed=false;awaitingBack=false;swallowed=KeyEvent.KEYCODE_UNKNOWN;swallowTouch=false;
         cancelAlarm();stop();
     }
     private void cancelAlarm(){ui.removeCallbacks(launch);scheduled=false;}
@@ -82,8 +94,9 @@ final class Aerial {
             return p!=null && p.isInteractive() && a!=null && !a.isMusicActive();
         }catch(RuntimeException e){return false;}
     }
-    boolean showing(){return full || manual;}
+    boolean showing(){return full || manual || awaitingBack;}
     boolean preview(){
+        if(!resolved && session==null && eligible()){awaitingBack=true;return true;}
         if(session==null)return begin(true);
         // Promote an idle background or a pending first frame in place.
         if(showing() || !eligible())return false;
@@ -138,7 +151,7 @@ final class Aerial {
         if(s.plane.getParent()==stage)stage.removeView(s.plane);
     }
     boolean wake(){
-        boolean consume=full || manual;
+        boolean consume=full || manual || awaitingBack;awaitingBack=false;
         stop();arm();return consume;
     }
     boolean key(KeyEvent e){
@@ -160,7 +173,9 @@ final class Aerial {
     }
     String state(){
         return "C3S-AERIAL source="+(available()?1:0)+" state="+(full?"saver":motion?"motion":session!=null?"loading":"still")+
-            " starts="+starts+" stops="+stops+" errors="+errors+" firstMs="+firstMs+" timer="+(scheduled?1:0);
+            " starts="+starts+" stops="+stops+" errors="+errors+" firstMs="+firstMs+" timer="+(scheduled?1:0)+
+            " video="+decodedWidth+"x"+decodedHeight+" buffer="+bufferWidth+"x"+bufferHeight+
+            " scene="+(movie!=null?"custom":bundled?"bundled":"still");
     }
 
     private final class Session implements SurfaceHolder.Callback {
@@ -175,7 +190,7 @@ final class Aerial {
             plane.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             plane.getHolder().addCallback(this);
         }
-        @Override public void surfaceChanged(SurfaceHolder h,int format,int width,int height){}
+        @Override public void surfaceChanged(SurfaceHolder h,int format,int width,int height){if(!closed && session==this){bufferWidth=width;bufferHeight=height;}}
         @Override public void surfaceDestroyed(SurfaceHolder h){if(!closed)fail();}
         @Override public void surfaceCreated(SurfaceHolder h){
             if(closed || io!=null)return;
@@ -185,6 +200,26 @@ final class Aerial {
             io.post(()->prepare(surface));
         }
         private void fail(){ui.post(()->{if(session==this)failed();});}
+        private void readyToStart(MediaPlayer mp){
+            int w=mp.getVideoWidth(),h=mp.getVideoHeight();
+            if(w<1 || h<1 || w>4096 || h>2304){fail();return;}
+            // Set the decoded buffer size on the video plane only. The window and
+            // desktop stay at their original resolution. Never change system modes.
+            ui.post(()->{
+                if(closed || session!=this)return;
+                try{
+                    decodedWidth=w;decodedHeight=h;
+                    if(w>plane.getWidth() || h>plane.getHeight())plane.getHolder().setFixedSize(w,h);
+                }catch(RuntimeException ignored){}
+                if(!closed)io.post(()->{
+                    if(closed)return;
+                    try{
+                        mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT);
+                        mp.setLooping(true);mp.start();
+                    }catch(RuntimeException missed){fail();}
+                });
+            });
+        }
         private void prepare(Surface surface){
             if(closed)return;
             try{
@@ -201,7 +236,7 @@ final class Aerial {
                         for(MediaPlayer.TrackInfo t:mp.getTrackInfo()){
                             if(t.getTrackType()==MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO){fail();return;}
                         }
-                        mp.setLooping(true);mp.start();
+                        readyToStart(mp);
                     }catch(RuntimeException e){fail();}
                 });
                 if(input==null){

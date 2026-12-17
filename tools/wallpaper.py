@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 
+import mac_aerial
 from deploy import HOME, HEX, idle, installed, manifest, private_file
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp
 
@@ -27,7 +28,7 @@ def run_media(*cmd):
     # Do not expose local paths, tags or contents of tool diagnostics.
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, timeout=1800, check=False)
-    require(proc.returncode == 0, "无法读取或转换视频，请核对本地文件和 FFmpeg 的 libx264 支持。")
+    require(proc.returncode == 0, "无法读取或转换视频，请核对本地文件、FFmpeg 版本与所需编解码器及位流过滤器。")
     return proc.stdout
 
 
@@ -75,8 +76,16 @@ def encode(src, folder):
     require(len(tracks) == 1 and tracks[0].get("codec_name") == "h264"
             and tracks[0].get("pix_fmt") == "yuv420p" and tracks[0].get("avg_frame_rate") == "24/1"
             and (tracks[0]["width"], tracks[0]["height"]) == (1920, 1080), "转换后的视频规格不符。")
+    poster(film, still)
+
+
+def poster(film, still):
     for quality in (2, 5, 10):
-        convert(film, still, "-frames:v", "1", "-q:v", str(quality), "-pix_fmt", "yuvj420p")
+        run_media("ffmpeg", "-nostdin", "-loglevel", "error", "-n", *input_args(film),
+                  "-map", "0:V:0", "-an", "-sn", "-dn", "-map_metadata", "-1",
+                  "-map_metadata:s:v", "-1", "-map_chapters", "-1", "-fflags", "+bitexact",
+                  "-flags:v", "+bitexact", "-vf", "scale=1920:1080:flags=lanczos,setsar=1",
+                  "-frames:v", "1", "-q:v", str(quality), "-pix_fmt", "yuvj420p", str(still))
         if 0 < still.stat().st_size <= 2 * 1024 * 1024:
             break
         still.unlink()
@@ -119,6 +128,9 @@ class WallpaperLog(Journal):
 
 
 class Target(Adb):
+    # Hashing a 500 MB movie in emulated storage may exceed the regular timeout.
+    timeout_seconds = 180
+
     def send(self, local, name):
         # adb push can overwrite, or create parent directories. A non-PTY shell
         # accepts binary stdin and noclobber atomically refuses an existing file.
@@ -153,17 +165,45 @@ def remote_hash(adb, name):
     return answer[0]
 
 
-def install(adb, device, log, video, apply):
+def check_room(adb):
+    rows = adb.shell(f"{GUARD} && df -k {DIR}").splitlines()
+    parts = rows[-1].split() if rows else []
+    require(len(parts) >= 6 and parts[3].isdigit() and int(parts[3]) >= 620 * 1024,
+            "投影仪可用空间不足 620 MiB 或无法核实。请保留原场景。")
+
+
+def encode_mac(src, folder, allow_download):
+    final = folder / MOVIE
+    with mac_aerial.original(src, allow_download, folder) as original:
+        mac_aerial.remux(original, final, run_media, input_args)
+    poster(final, folder / STILL)
+
+
+def install(adb, device, log, video, apply, mac_la=False, allow_download=False):
     log.require_new()
-    video = check_video(video)
+    require(mac_la or video is not None, "指定 --video 本地文件，或经机主同意选择 --mac-la。")
+    require(mac_la or not allow_download, "--allow-download 只适用于 --mac-la。")
     check_target(adb, device, log)
     require(all(remote_hash(adb, name) is None for name in NAMES), "已有自定义文件，请先用原记录恢复。")
-    if not apply:
-        print("预演通过。将转为 1080p24 静音视频和首帧，尚未转码或写入。")
-        return
+    if mac_la:
+        check_room(adb)
+        video = mac_aerial.preflight(video, allow_download, tempfile.gettempdir())
+        if not apply:
+            plan = "复用本地原片" if video else "从 Apple 下载约 560 MB"
+            print("预演通过。计划" + plan + "，保留 4K HEVC，生成 1080p 首帧。尚未联网或写入投影仪。")
+            return
+    else:
+        video = check_video(video)
+        if not apply:
+            print("预演通过。将转为 1080p24 静音视频和首帧，尚未转码或写入。")
+            return
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        encode(video, folder)
+        if mac_la:
+            encode_mac(video, folder, allow_download)
+            check_room(adb)
+        else:
+            encode(video, folder)
         check_target(adb, device, log)
         require(all(remote_hash(adb, name) is None for name in NAMES), "目标不再为空。")
         log.begin(device, folder)
@@ -175,7 +215,7 @@ def install(adb, device, log, video, apply):
             adb.send(folder / name, name)
             require(remote_hash(adb, name) == log.data["files"][name], "传输摘要不符，保留记录并停止。")
             log.phase(name, "verified")
-    print("两份文件的 SHA-256 均已核对。轻桌面下次重新加载时生效。")
+    print("两份文件的 SHA-256 均已核对。请打开开屏助手再返回桌面，按一次返回验收。")
 
 
 def inspect_or_restore(adb, device, log, verify, apply):
@@ -206,7 +246,24 @@ def inspect_or_restore(adb, device, log, verify, apply):
                       f'sum=$(sha256sum {file}) && test "${{sum%% *}}" = "{expected}" && rm {file}')
         require(remote_hash(adb, name) is None, "移除未确认。")
         log.phase(name, "removed")
-    print("自定义文件已移除，轻桌面下次重新加载时使用内置场景。")
+    print("自定义文件已移除，请打开开屏助手再返回桌面，核对内置场景。")
+
+
+def check_4k(adb, device, log):
+    """Read just the signed launcher's metrics. Never send a key or print a dump."""
+    log.load()
+    check_target(adb, device, log)
+    require(all(log.data["phases"][n] == "verified" for n in NAMES),
+            "请先安装并验证本次导入的两份文件。")
+    command = f"dumpsys activity {HOME}/.Home | grep '^C3S-AERIAL '"
+    rows = [s for s in adb.shell(command).splitlines() if s.startswith("C3S-AERIAL ")]
+    require(len(rows) == 1, "无法读取唯一的桌面视频状态。请确认轻桌面在前台。")
+    info = dict(re.findall(r"\b([a-zA-Z]+)=([a-zA-Z0-9]+)\b", rows[0]))
+    require(info.get("scene") == "custom", "自选场景未加载。请打开开屏助手再返回桌面。")
+    require(info.get("state") == "saver", "请在首页短按返回，等全屏航拍出现后再检查。")
+    require(info.get("video") == info.get("buffer") == "3840x2160",
+            "未同时确认 3840×2160 视频和缓冲区。请检查机型、解码器和素材，不更改系统分辨率。")
+    print("自选全屏航拍正在播放。视频和缓冲区均为 3840×2160。此检查不测量光学输出。")
 
 
 def main(argv=None):
@@ -214,12 +271,16 @@ def main(argv=None):
     parser.add_argument("-s", required=True, action=Once)
     parser.add_argument("--adb", action=Once)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("install", "verify", "restore"):
+    for name in ("install", "verify", "restore", "check-4k"):
         cmd = sub.add_parser(name, allow_abbrev=False)
         cmd.add_argument("--state", type=Path, action=Once, required=True)
         if name == "install":
-            cmd.add_argument("--video", type=Path, action=Once, required=True)
-        if name != "verify":
+            cmd.add_argument("--video", type=Path, action=Once, help="Local MOV/MP4/M4V file")
+            cmd.add_argument("--mac-la", action="store_true",
+                             help="Opt in to the verified Los Angeles 4K shot (local first)")
+            cmd.add_argument("--allow-download", action="store_true",
+                             help="Only with owner permission, --mac-la and --apply. Apple, 560 MB.")
+        if name in {"install", "restore"}:
             cmd.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -227,7 +288,9 @@ def main(argv=None):
         adb = Target(args.s, args.adb or "adb")
         device = identify(adb)
         if args.command == "install":
-            install(adb, device, log, args.video, args.apply)
+            install(adb, device, log, args.video, args.apply, args.mac_la, args.allow_download)
+        elif args.command == "check-4k":
+            check_4k(adb, device, log)
         else:
             inspect_or_restore(adb, device, log, args.command == "verify", getattr(args, "apply", False))
         return 0

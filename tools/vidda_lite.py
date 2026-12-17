@@ -86,6 +86,8 @@ def require(ok, message):
 class Adb:
     """No host shell. All remote commands use fixed words and known package IDs."""
 
+    timeout_seconds = 25
+
     def __init__(self, serial: str, executable: str):
         require(re.fullmatch(r"[A-Za-z0-9\[][A-Za-z0-9.:_%+\[\]-]{0,253}", serial),
                 "Invalid -s transport. Use one exact authorized ADB serial.")
@@ -97,7 +99,7 @@ class Adb:
         try:
             result = subprocess.run(
                 self._prefix + list(args), stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=25,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=self.timeout_seconds,
                 shell=False, check=False,
             )
         except subprocess.TimeoutExpired:

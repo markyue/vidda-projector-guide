@@ -72,10 +72,10 @@ public class HomeTest {
         a=controller.get();root=a.findViewById(android.R.id.content);
         for(int i=0;i<8;i++){
             waitForUI(140);
-            if((int)value(a,"decoded")>=5 && value(a,"wallpaper")!=null && (boolean)value(value(a,"climate"),"ready"))break;
+            if((int)value(a,"decoded")>=6 && value(a,"wallpaper")!=null && (boolean)value(value(a,"climate"),"ready"))break;
         }
-        assertEquals(5,value(a,"firstCount"));
-        assertEquals(5,((List<?>)value(a,"cards")).size());
+        assertEquals(6,value(a,"firstCount"));
+        assertEquals(6,((List<?>)value(a,"cards")).size());
         assertEquals(1,value(a,"fullQueries"));
         assertNotNull(value(a,"wallpaper"));
         assertEquals(0,value(a,"focus"));
@@ -266,8 +266,11 @@ public class HomeTest {
         press(BACK);
         a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,OK));
         assertNull(shadowOf(a).getNextStartedActivity());assertFalse(flight.showing());
-        a.onWindowFocusChanged(false);a.onWindowFocusChanged(true);press(BACK);
+        long held=SystemClock.uptimeMillis();waitForUI(40);
+        a.onWindowFocusChanged(false);a.onWindowFocusChanged(true);
+        a.dispatchKeyEvent(new KeyEvent(held,SystemClock.uptimeMillis(),KeyEvent.ACTION_DOWN,BACK,0));
         assertFalse("Never start the saver on the exit key of another app",flight.showing());
+        press(BACK);assertTrue("A fresh gesture needs no arbitrary waiting period",flight.showing());
     }
     @Test public void clockPickerIsModalAndCancelRestoresWeight()throws Exception{
         open(demo("云海市",2,true));
@@ -314,8 +317,8 @@ public class HomeTest {
             new ComponentName(a,SkipService.class).flattenToString());
         assertTrue(Startup.granted(a));assertNull(SkipService.running);
         for(int i=0;i<50;i++){
-            for(int n=0;n<5;n++){press(RIGHT);assertEquals(n+1,value(a,"focus"));}
-            for(int n=4;n>=0;n--){press(LEFT);assertEquals(n,value(a,"focus"));}
+            for(int n=0;n<4;n++){press(RIGHT);assertEquals(n+1,value(a,"focus"));}
+            for(int n=3;n>=0;n--){press(LEFT);assertEquals(n,value(a,"focus"));}
         }
         assertFalse(root.findFocus() instanceof ViewGroup);
         assertEquals(1f,root.findFocus().getScaleX(),0f);
@@ -332,7 +335,7 @@ public class HomeTest {
         assertFalse((boolean)value(value(a,"climate"),"visible"));
         assertNull(value(value(a,"climate"),"current"));
     }
-    @Test public void libraryOpensEighteenTilesAndHidesAllRowsOnReturn()throws Exception{
+    @Test public void scrollRevealsEighteenRealAppsAndHidesAllRowsOnReturn()throws Exception{
         app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);
         open(demo("云海市",2,true),false);
         waitForUI(1900);demoArt();
@@ -347,13 +350,13 @@ public class HomeTest {
         int[] pos=new int[2];
         firstTile.getLocationInWindow(pos);
         int parked=pos[1];
-        assertTrue("the library must be below the screen",parked>=root.getHeight());
+        assertTrue("the next row must be below the screen",parked>=root.getHeight());
         for(int i=0;i<5;i++)press(RIGHT);
-        assertEquals(5,value(a,"focus"));assertEquals(5,value(a,"firstCount"));
-        assertEquals("应用库",root.findFocus().getContentDescription());
-        assertSame(value(a,"libraryCard"),root.findFocus());
-        capture("home-sixth");
-        press(OK);assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
+        assertEquals(5,value(a,"focus"));assertEquals(6,value(a,"firstCount"));
+        assertSame(((List<?>)value(a,"favorites")).get(5),root.findFocus());
+        capture("home-edge");
+        for(int i=0;i<5;i++)press(LEFT);
+        press(DOWN);assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
         assertNull(shadowOf(a).getNextStartedActivity());
         waitForUI(550);
         assertEquals(View.VISIBLE,layer.getVisibility());
@@ -373,7 +376,7 @@ public class HomeTest {
         }
         capture("home-grid");
         press(BACK);waitForUI(550);
-        assertEquals(0,value(a,"page"));assertEquals(5,((List<?>)value(a,"cards")).size());
+        assertEquals(0,value(a,"page"));assertEquals(6,((List<?>)value(a,"cards")).size());
         firstTile.getLocationInWindow(pos);
         assertEquals(View.INVISIBLE,layer.getVisibility());assertEquals(parked,pos[1]);assertEquals(1,value(a,"fullQueries"));
     }
@@ -408,7 +411,7 @@ public class HomeTest {
         open(null,false);
         assertEquals(View.GONE,tool(1).getVisibility());
         assertTrue(tool(0).getLeft()>tool(1).getWidth());
-        assertEquals(1587,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
+        assertEquals(TvTheme.TOOL_X-2*TvTheme.STEP,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
         press(RIGHT);press(RIGHT);press(UP);
         assertSame(tool(0),root.findFocus());
         press(RIGHT);assertSame(tool(2),root.findFocus());
@@ -425,7 +428,7 @@ public class HomeTest {
         press(RIGHT);assertSame(tool(2),root.findFocus());
         changeMarket(true);
         assertSame(tool(2),root.findFocus());
-        assertEquals(1503,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
+        assertEquals(TvTheme.TOOL_X-3*TvTheme.STEP,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
         press(LEFT);assertSame(tool(1),root.findFocus());
         press(OK);
         Intent launch=shadowOf(a).getNextStartedActivity();
@@ -531,19 +534,19 @@ public class HomeTest {
         var fewer=new java.util.ArrayList<>(all);fewer.remove(0);
         press(DOWN);
         assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
-        assertEquals(all.get(5).name,root.findFocus().getContentDescription());
+        assertEquals(all.get(6).name,root.findFocus().getContentDescription());
         replace.invoke(a,fewer,value(a,"origins"));
-        assertEquals(0,value(a,"page"));assertEquals(4,value(a,"focus"));
-        assertEquals(all.get(5).name,root.findFocus().getContentDescription());
+        assertEquals(0,value(a,"page"));assertEquals(5,value(a,"focus"));
+        assertEquals(all.get(6).name,root.findFocus().getContentDescription());
         replace.invoke(a,all,value(a,"origins"));
         assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
         for(int i=0;i<3;i++)press(DOWN);
         assertEquals(2,value(a,"page"));assertEquals(0,value(a,"focus"));
         replace.invoke(a,fewer,value(a,"origins"));
         assertEquals(1,value(a,"page"));assertEquals(17,value(a,"focus"));
-        assertEquals(all.get(23).name,root.findFocus().getContentDescription());
+        assertEquals(all.get(24).name,root.findFocus().getContentDescription());
         press(OK);
-        assertEquals(all.get(23).pkg,shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
+        assertEquals(all.get(24).pkg,shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
     }
     @Test public void staleDecodeStopsBeforeUploadOnPageChangeAndPause()throws Exception{
         open(null);
@@ -653,5 +656,90 @@ public class HomeTest {
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_TASK_ON_HOME,it.getFlags());
         assertFalse(it.hasCategory(Intent.CATEGORY_HOME));
         assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void returningToHomeLoadsAndRestoresSceneWithoutRestartingOrLosingFocus()throws Exception{
+        open(null);press(RIGHT);
+        File dir=a.getExternalFilesDir(null);
+        File poster=new File(dir,Wallpaper.STILL),movie=new File(dir,Wallpaper.MOVIE);
+        Aerial flight=(Aerial)value(a,"flight");
+        Object original=value(a,"wallpaper");
+        assertTrue(flight.state().contains("scene=bundled"));
+        controller.pause().resume();waitForUI(240);
+        assertSame(original,value(a,"wallpaper"));
+        controller.pause();
+        try{
+            try(FileOutputStream out=new FileOutputStream(movie)){out.write(1);}
+            try(InputStream in=a.getAssets().open(Wallpaper.STILL);FileOutputStream out=new FileOutputStream(poster)){
+                byte[] buf=new byte[4096];int n;
+                while((n=in.read(buf))!=-1)out.write(buf,0,n);
+            }
+            controller.resume();waitForUI(600);
+            assertTrue(flight.state(),flight.state().contains("scene=custom"));
+            assertNotSame(original,value(a,"wallpaper"));
+            assertEquals(1,value(a,"focus"));
+            controller.pause();
+        }finally{poster.delete();movie.delete();}
+        controller.resume();waitForUI(600);
+        assertTrue(flight.state(),flight.state().contains("scene=bundled"));
+        assertEquals(1,value(a,"focus"));
+    }
+    @Test public void backFromWeatherAndToolsEntersVideoWithOneGesture()throws Exception{
+        open(demo("云海市",2,false),false);
+        Aerial video=(Aerial)value(a,"flight");
+        video.asset(null,true);
+        press(UP);assertEquals(-5,value(a,"focus"));
+        press(BACK);assertTrue(video.showing());assertEquals(-5,value(a,"focus"));
+        press(OK);assertFalse(video.showing());assertFalse((boolean)value(a,"expanded"));
+        press(RIGHT);assertEquals(-4,value(a,"focus"));
+        press(BACK);assertTrue(video.showing());press(BACK);assertFalse(video.showing());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void noWeatherBackdropAndSizeAndWeightCanBeChangedIndependently()throws Exception{
+        open(demo("云海市",2,false),false);
+        View group=(View)value(a,"header");
+        TextView time=(TextView)value(a,"clock");
+        assertNull(group.getBackground());assertNull(((View)value(a,"weather")).getBackground());
+        int weight=time.getTypeface().getWeight();
+        press(UP);waitForUI(300);assertEquals(1.06f,group.getScaleX(),.002f);
+        press(LEFT);press(DOWN);press(RIGHT);press(RIGHT);
+        assertEquals(weight,time.getTypeface().getWeight());
+        assertEquals(1.4f*1.06f,group.getScaleX(),.002f);
+        capture("clock-large");press(BACK);assertEquals(1.06f,group.getScaleX(),.002f);
+        press(LEFT);press(DOWN);press(LEFT);press(OK);assertEquals(1,ClockPanel.size(ctx));
+        ctx.getSharedPreferences("clock_style",0).edit().clear().commit();
+    }
+    @Test public void continuousMotionAndRapidReverseKeepFocusAndPins()throws Exception{
+        open(demo("云海市",2,false),false);
+        View favorites=(View)value(a,"favoriteLayer"),rail=(View)value(a,"rail");
+        // Robolectric turns animators off by default. Exercise this projector's
+        // half-speed setting only in the host test, without writing any settings.
+        java.lang.reflect.Method setScale=android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale",float.class);
+        setScale.setAccessible(true);
+        float originalScale=android.animation.ValueAnimator.getDurationScale();
+        setScale.invoke(null,.5f);
+        boolean originalPaused=org.robolectric.shadows.ShadowChoreographer.isPaused();
+        java.time.Duration originalDelay=org.robolectric.shadows.ShadowChoreographer.getFrameDelay();
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        try{
+        press(RIGHT);
+        final int startPage=(int)value(a,"displayedPage");
+        long started=SystemClock.uptimeMillis();
+        press(DOWN);
+        float initial=(float)value(a,"travel");
+        shadowOf(Looper.getMainLooper()).idleFor(105,TimeUnit.MILLISECONDS);
+        float midway=(float)value(a,"travel");
+        assertTrue("mid-animation: "+midway+" before="+initial+" startPage="+startPage+" elapsed="+(SystemClock.uptimeMillis()-started)+" duration="+value(a,"slideDuration")+" system="+android.animation.ValueAnimator.getDurationScale()+" enabled="+android.animation.ValueAnimator.areAnimatorsEnabled(),midway>0 && midway<1);
+        assertEquals(favorites.getTranslationY(),rail.getTranslationY(),.1f);
+        press(BACK);waitForUI(500);
+        assertEquals(0f,(float)value(a,"travel"),.002f);
+        assertEquals(1,value(a,"focus"));assertEquals(0,value(a,"page"));
+        assertSame(((List<?>)value(a,"favorites")).get(1),root.findFocus());
+        assertEquals(0f,rail.getTranslationY(),.1f);
+        }finally{
+            setScale.invoke(null,originalScale);
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(originalDelay);
+            org.robolectric.shadows.ShadowChoreographer.setPaused(originalPaused);
+        }
     }
 }

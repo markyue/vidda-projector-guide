@@ -69,6 +69,8 @@ class Device:
             f = cmd[1]
             h = d.sha(self.inbox[f]) if f in self.inbox else self.apps[f.split("/")[-2].split("-")[0]]
             return h + "  " + f
+        if cmd[:3] == ("cmd", "role", "get-role-holders"):
+            return getattr(self, "role", self.home.split("/")[0])
         if cmd[:3] == ("cmd", "package", "resolve-activity"):
             return "priority=0\n" + self.home
         if cmd == ("dumpsys", "media_session"):
@@ -126,7 +128,7 @@ class InstallTests(unittest.TestCase):
 
     def invoke(self, cmd, *options, error=False):
         argv = ["-s", "synthetic-transport", "--cache", str(self.dir), cmd]
-        if cmd in ("install", "preview", "home", "verify", "restore"):
+        if cmd in ("install", "upgrade", "preview", "home", "verify", "restore"):
             argv += ["--state", str(self.log)]
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
             code = d.main(argv + list(options))
@@ -377,6 +379,106 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.dev.props[d.BOOT_PROP], "")
         self.invoke("verify")
         self.assertEqual(self.dev.apps, {p: self.files[p]["sha256"] for p in d.APPS})
+
+    def as_community(self):
+        self.dev.old = self.dev.home = d.LAUNCHER
+        self.dev.props[d.BOOT_PROP] = d.HOME
+        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.APPS}
+
+    def test_upgrade_one_command_preserves_boot_and_is_idempotent(self):
+        self.as_community()
+        with patch.object(d, "fetch", wraps=d.fetch) as fetch:
+            self.assertIn("routing already set", self.invoke("upgrade"))
+            fetch.assert_not_called()
+            self.assertFalse(self.dev.writes)
+            self.assertFalse(self.log.exists())
+            self.assertIn("Upgrade verified", self.invoke("upgrade", "--apply", "--ensure-boot"))
+            self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+            fetch.assert_called_once()
+            self.assertIn("Already current", self.invoke("upgrade", "--apply"))
+            fetch.assert_called_once()
+            self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+        self.invoke("verify")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+
+    def test_upgrade_boot_repair_is_explicit_and_reversible(self):
+        self.as_community()
+        self.dev.props[d.BOOT_PROP] = ""
+        self.invoke("upgrade", "--apply", "--ensure-boot")
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS]+[("prop", d.HOME)])
+        self.invoke("verify")
+        self.invoke("restore", "--apply")
+        self.assertEqual(self.dev.props[d.BOOT_PROP], "")
+        self.assertEqual(self.dev.home, d.LAUNCHER)
+
+    def test_current_version_can_fill_only_an_empty_flag(self):
+        self.as_community()
+        self.dev.apps = {p:e["sha256"] for p,e in self.files.items()}
+        self.dev.props[d.BOOT_PROP] = ""
+        with patch.object(d, "fetch") as fetch:
+            self.invoke("upgrade", "--apply")
+            self.assertFalse(self.dev.writes)
+            self.invoke("upgrade", "--apply", "--ensure-boot")
+            self.assertEqual(self.dev.writes, [("prop", d.HOME)])
+            fetch.assert_not_called()
+        self.invoke("verify")
+
+    def test_upgrade_will_not_take_over_another_launcher_or_boot_choice(self):
+        self.as_community()
+        self.dev.props[d.BOOT_PROP] = "another.launcher"
+        self.invoke("upgrade", "--apply", "--ensure-boot", error=True)
+        self.dev.role = "another.launcher"
+        self.dev.props[d.BOOT_PROP] = ""
+        self.invoke("upgrade", "--apply", "--ensure-boot", error=True)
+        self.assertFalse(self.dev.writes)
+        self.assertFalse(self.log.exists())
+
+    def test_upgrade_stops_before_fetch_when_busy_missing_or_unknown(self):
+        self.as_community()
+        with patch.object(d, "fetch") as fetch:
+            self.dev.media = "MediaSessionService\nPlaybackState {state=3}"
+            self.invoke("upgrade", "--apply", error=True)
+            self.dev.media = "MediaSessionService"
+            del self.dev.apps[d.LIVE]
+            self.invoke("upgrade", "--apply", error=True)
+            self.dev.apps[d.LIVE] = d.sha(b"unsigned")
+            self.invoke("upgrade", "--apply", error=True)
+            fetch.assert_not_called()
+        self.assertFalse(self.dev.writes)
+        self.assertFalse(self.log.exists())
+
+    def test_upgrade_rechecks_configuration_after_fetch(self):
+        self.as_community()
+        def change(*args):
+            self.dev.props[d.BOOT_PROP] = "another.launcher"
+        with patch.object(d, "fetch", side_effect=change):
+            self.invoke("upgrade", "--apply", error=True)
+        self.assertFalse(self.dev.writes)
+        self.assertFalse(self.log.exists())
+
+    def test_upgrade_private_journal_auto_name(self):
+        self.as_community()
+        with patch.object(Path, "home", return_value=self.dir), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(d.main(["-s", "synthetic-transport", "--cache", str(self.dir),
+                                     "upgrade", "--apply"]), 0)
+        self.assertIn("Private journal", out.getvalue())
+        self.assertNotIn(str(self.dir), out.getvalue())
+        logs = list((self.dir/".local/state/c3s-guide").glob("upgrade*.json"))
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(json.loads(logs[0].read_text())["home"], d.LAUNCHER)
+
+    def test_verified_110_receives_three_updates_and_keeps_home(self):
+        self.dev.old = self.dev.home = d.LAUNCHER
+        self.dev.props[d.BOOT_PROP] = d.HOME
+        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.APPS}
+        self.assertEqual(self.invoke("install").count("UPDATE "), 3)
+        self.assertFalse(self.dev.writes)
+        self.invoke("install", "--apply")
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+        self.invoke("verify")
+        self.assertEqual(self.dev.home, d.LAUNCHER)
+        self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
+        self.assertEqual(set(json.loads(self.log.read_text())["before"].values()), {"1.1.0"})
 
     def test_update_keep_install_are_separate(self):
         self.dev.apps = {d.WEATHER:self.prior(d.WEATHER), d.HOME:self.files[d.HOME]["sha256"]}

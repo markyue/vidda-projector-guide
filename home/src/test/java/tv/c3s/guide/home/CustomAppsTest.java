@@ -80,16 +80,53 @@ public class CustomAppsTest {
     }
     static final String P=String.join(",",Library.PRIMARY[0],Library.PRIMARY[1],Library.PRIMARY[2],Library.PRIMARY[3],Library.PRIMARY[4]);
 
+    static final String SIX=P+","+Library.PRIMARY[5];
+    private void saveFive(){
+        ctx.getSharedPreferences(HomeApps.FILE,0).edit().putString(HomeApps.KEY,P).commit();
+    }
+    @Test public void freshProfileAndShortSecondRowKeepTheSixthColumn()throws Exception{
+        open(6);centered(6);assertNull(saved());assertEquals(SIX,row(6));
+        var data=new java.util.ArrayList<Library.Tile>();
+        for(Object tile:(List<?>)value(a,"natural"))data.add((Library.Tile)tile);
+        var replace=Home.class.getDeclaredMethod("applyTiles",List.class,Library.Origins.class);
+        replace.setAccessible(true);
+        var shortList=new java.util.ArrayList<>(data.subList(0,5));
+        shortList.add(data.get(data.size()-2));shortList.add(data.get(data.size()-1));
+        replace.invoke(a,shortList,value(a,"origins"));
+        centered(6);
+        for(int i=0;i<5;i++)press(RIGHT);
+        assertSame(card(5),root.findFocus());assertEquals(5,value(a,"focus"));
+        press(DOWN);assertEquals(1,value(a,"page"));assertEquals(0,value(a,"focus"));
+        press(UP);assertEquals(0,value(a,"page"));assertSame(card(5),root.findFocus());
+        assertEquals(5,value(a,"focus"));assertNull(saved());
+        replace.invoke(a,shortList.subList(0,3),value(a,"origins"));
+        centered(3);assertNull(saved());
+    }
+    @Test public void menuAccessibilityClickOnlyAffectsCurrentSelection()throws Exception{
+        open(6);press(MENU);
+        View overlay=(View)value(a,"menu");
+        assertTrue(overlay.isClickable());assertFalse(overlay.isFocusable());
+        press(DOWN);press(DOWN);press(DOWN);
+        assertTrue(overlay.performAccessibilityAction(
+            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));
+        assertFalse(menuOpen());assertNull(saved());assertFalse(overlay.performClick());
+        press(MENU);
+        assertTrue(overlay.performAccessibilityAction(
+            android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,null));
+        assertFalse(menuOpen());assertEquals(5,value(a,"firstCount"));
+        assertEquals(SIX.substring(SIX.indexOf(',')+1),saved());
+        assertFalse(overlay.performClick());assertEquals(5,value(a,"firstCount"));
+    }
     @Test public void weatherMenuStillOpensCitySelector()throws Exception{
-        open(5);
+        open(6);
         press(UP);assertEquals(-5,value(a,"focus"));
         press(MENU);assertFalse(menuOpen());
         Intent next=shadowOf(a).getNextStartedActivity();
         assertNotNull(next);assertEquals(Cities.class.getName(),next.getComponent().getClassName());
     }
-    @Test public void defaultRowUnchangedAndMenuElsewhereStillOpensHelper()throws Exception{
-        open(5);
-        assertEquals(P,row(5));assertNull(saved());
+    @Test public void sixDefaultAppsAndMenuElsewhereStillOpensHelper()throws Exception{
+        open(6);
+        assertEquals(SIX,row(6));assertNull(saved());
         press(UP);press(RIGHT);assertEquals(-4,value(a,"focus"));
         press(MENU);assertFalse(menuOpen());
         Intent next=shadowOf(a).getNextStartedActivity();
@@ -105,7 +142,7 @@ public class CustomAppsTest {
     }
     private View card(int i)throws Exception{return (View)((List<?>)value(a,"favorites")).get(i);}
     @Test public void holdLiftsArrowsReflowOkDropsAndSaves()throws Exception{
-        open(5);
+        open(6);
         waitForUI(2500);// let the next row and remaining library art finish loading
         int decoded=(int)value(a,"decoded");
         hold();
@@ -129,10 +166,10 @@ public class CustomAppsTest {
         capture("custom-moving");
         press(OK);assertEquals(-1,value(a,"moving"));
         waitForUI(400);
-        for(int i=0;i<5;i++){assertEquals(1f,card(i).getScaleX(),.001f);assertEquals(1f,card(i).getAlpha(),.001f);}
+        for(int i=0;i<6;i++){assertEquals(1f,card(i).getScaleX(),.001f);assertEquals(1f,card(i).getAlpha(),.001f);}
         capture("custom-dropped");
-        String want=String.join(",",Library.PRIMARY[1],Library.PRIMARY[2],Library.PRIMARY[0],Library.PRIMARY[3],Library.PRIMARY[4]);
-        assertEquals(want,row(5));assertEquals(want,saved());
+        String want=String.join(",",Library.PRIMARY[1],Library.PRIMARY[2],Library.PRIMARY[0],Library.PRIMARY[3],Library.PRIMARY[4],Library.PRIMARY[5]);
+        assertEquals(want,row(6));assertEquals(want,saved());
         assertEquals("腾讯视频",root.findFocus().getContentDescription());
         assertEquals(1,value(a,"fullQueries"));assertEquals(0,value(a,"packageQueries"));
         assertEquals(decoded,value(a,"decoded"));
@@ -140,31 +177,31 @@ public class CustomAppsTest {
         assertEquals(Library.PRIMARY[0],launch.getComponent().getPackageName());
     }
     @Test public void systemLongPressFlagLiftsImmediately()throws Exception{
-        open(5);
+        open(6);
         assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,OK)));
         assertTrue(a.dispatchKeyEvent(new KeyEvent(0,0,KeyEvent.ACTION_DOWN,OK,1,0,0,0,KeyEvent.FLAG_LONG_PRESS)));
         assertEquals(0,value(a,"moving"));
         assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,OK)));
         assertNull(shadowOf(a).getNextStartedActivity());assertEquals(0,value(a,"moving"));
         press(RIGHT);press(OK);waitForUI(400);
-        assertEquals(String.join(",",Library.PRIMARY[1],Library.PRIMARY[0],Library.PRIMARY[2],Library.PRIMARY[3],Library.PRIMARY[4]),saved());
+        assertEquals(String.join(",",Library.PRIMARY[1],Library.PRIMARY[0],Library.PRIMARY[2],Library.PRIMARY[3],Library.PRIMARY[4],Library.PRIMARY[5]),saved());
     }
     @Test public void backOrMenuCancelsAndRestores()throws Exception{
-        open(5);
+        open(6);
         press(RIGHT);hold();assertEquals(1,value(a,"moving"));
         press(RIGHT);press(RIGHT);press(BACK);
-        assertEquals(-1,value(a,"moving"));assertEquals(P,row(5));assertNull(saved());
+        assertEquals(-1,value(a,"moving"));assertEquals(SIX,row(6));assertNull(saved());
         assertEquals(1,value(a,"focus"));
         waitForUI(400);
         for(int i=0;i<5;i++){assertEquals(0f,card(i).getTranslationX(),.5f);assertEquals(1f,card(i).getScaleX(),.001f);}
         hold();press(LEFT);press(MENU);
-        assertEquals(P,row(5));assertNull(saved());assertFalse(menuOpen());
+        assertEquals(SIX,row(6));assertNull(saved());assertFalse(menuOpen());
         assertNull(shadowOf(a).getNextStartedActivity());
         // A quick press still opens the app on release.
         press(OK);assertEquals(Library.PRIMARY[1],shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
     }
     @Test public void removeAddAndPersistAcrossRestart()throws Exception{
-        open(5);
+        saveFive();open(5);
         press(RIGHT);press(MENU);capture("custom-menu-home");press(OK);
         assertEquals(4,value(a,"firstCount"));centered(4);
         String four=String.join(",",Library.PRIMARY[0],Library.PRIMARY[2],Library.PRIMARY[3],Library.PRIMARY[4]);
@@ -203,7 +240,7 @@ public class CustomAppsTest {
     }
     private void centered(int n)throws Exception{
         ViewGroup layer=(ViewGroup)value(a,"favoriteLayer");
-        int slots=n==5?6:n;
+        int slots=n;
         int visible=0;
         var first=(android.widget.FrameLayout.LayoutParams)card(0).getLayoutParams();
         boolean[] occupied=new boolean[slots];
@@ -224,29 +261,24 @@ public class CustomAppsTest {
         assertEquals(1920f,2*(first.leftMargin+layer.getTranslationX())+first.width*slots,1f);
         assertEquals(n,((List<?>)value(a,"cards")).size());
     }
-    @Test public void libraryShortcutIsNotAPinAndCannotBeMovedInto()throws Exception{
-        open(5);centered(5);
+    @Test public void fiveRealPinsStayFiveAndEndWithAnApp()throws Exception{
+        saveFive();open(5);centered(5);
         for(int i=0;i<4;i++)press(RIGHT);
         hold();press(RIGHT);
         assertEquals(4,value(a,"moving"));assertEquals(P,row(5));
         press(BACK);press(RIGHT);press(RIGHT);
-        assertEquals(5,value(a,"focus"));
-        assertEquals("应用库",root.findFocus().getContentDescription());
-        assertNull(saved());assertEquals(P,row(5));
-        press(DOWN);
-        assertEquals(1,value(a,"page"));assertEquals(5,value(a,"focus"));
+        assertSame(card(4),root.findFocus());assertEquals(4,value(a,"focus"));
+        assertEquals(P,saved());assertEquals(P,row(5));
+        press(DOWN);assertEquals(1,value(a,"page"));assertEquals(4,value(a,"focus"));
         assertEquals(18,((List<?>)value(a,"cards")).size());
-        press(UP);
-        assertEquals(0,value(a,"page"));assertEquals(5,value(a,"focus"));
-        assertEquals("应用库",root.findFocus().getContentDescription());
-        press(LEFT);assertSame(card(4),root.findFocus());
-        assertNull(saved());assertEquals(P,row(5));
+        press(UP);assertEquals(0,value(a,"page"));assertSame(card(4),root.findFocus());
+        press(LEFT);assertSame(card(3),root.findFocus());
+        assertEquals(P,saved());assertEquals(P,row(5));
         assertNull(shadowOf(a).getNextStartedActivity());
     }
     @Test public void adjacentPinKeepsOrderSixthSlotAndSixColumnGrid()throws Exception{
         // An upgrade must not auto-fill a saved five-card row.
-        ctx.getSharedPreferences(HomeApps.FILE,0).edit().putString(HomeApps.KEY,P).commit();
-        open(5);centered(5);
+        saveFive();open(5);centered(5);
         String six=P+","+Library.PRIMARY[5];
         press(DOWN);press(MENU);press(OK); // The combined order did not change.
         assertEquals(6,value(a,"firstCount"));assertEquals(six,saved());assertEquals(six,row(6));
@@ -294,7 +326,7 @@ public class CustomAppsTest {
     @Test public void importedTileReloadAndRevertKeepThePinOrder()throws Exception{
         String pkg=Library.PRIMARY[0];
         File file=new File(ctx.getExternalFilesDir(null),"tile-"+pkg+".jpg");
-        open(5);
+        open(6);
         try{
             assertNull(LocalTile.read(ctx,"../"+pkg));
             writeTile(file,351,Bitmap.CompressFormat.JPEG);assertNull(LocalTile.read(ctx,pkg));
@@ -313,7 +345,7 @@ public class CustomAppsTest {
             press(MENU);press(DOWN);press(DOWN);press(OK);waitForUI(300);
             assertNull(LocalTile.read(ctx,pkg));assertTrue(file.isFile());
             assertTrue((boolean)value(card(0),"loaded"));
-            assertEquals(P,row(5));assertNull(saved());assertEquals(0,value(a,"focus"));
+            assertEquals(SIX,row(6));assertNull(saved());assertEquals(0,value(a,"focus"));
             press(MENU);press(DOWN);press(OK);waitForUI(300);
             assertNotNull(LocalTile.read(ctx,pkg));
         }finally{java.nio.file.Files.deleteIfExists(file.toPath());}

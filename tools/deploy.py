@@ -18,8 +18,8 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0"
-VERSION_CODE = 10100
+VERSION = "1.2.0"
+VERSION_CODE = 10200
 # Explicitly reviewed releases only. Never infer upgrade eligibility from
 # a lower version name, an arbitrary directory or a package name alone.
 # SHA-256 of each original manifest.json, LF line endings.
@@ -27,6 +27,7 @@ HISTORY = {
     "1.0.0": (10000, "d0499a47f3e4ba9651489260081e77e92332e3a75b0f4b16f10b4c8bdd13c06b"),
     "1.0.1": (10001, "89ae06e5c5d7fb3fcc35bffbfa5d7a8641b1552051c584f25a9cf0ebe25b3c4b"),
     "1.0.2": (10002, "a51d2b52cfc24a5a03e4009e9cf3279a2e3c69c6c26f62faf5293b0ba2e36caa"),
+    "1.1.0": (10100, "84be20338a043c86c23e6241350206a02b94ee264be786ba51d4fe730deebae6"),
 }
 BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION
@@ -249,7 +250,7 @@ class InstallLog(Journal):
         self.save()
 
 
-def install(adb, device, entries, args):
+def install(adb, device, entries, args, expected=None):
     if args.offline:
         require(args.cache.is_dir() and not args.cache.is_symlink(), "Invalid offline APK directory.")
     for e in entries.values():
@@ -258,6 +259,9 @@ def install(adb, device, entries, args):
     boot = boot_home(adb)
     history = known_updates()
     before = snapshot(adb, entries, history)
+    if expected is not None:
+        require(identify(adb) == device and (before, old, boot) == expected,
+                "Target, packages or launcher changed during preflight. Inspect again.")
     for p in APPS:
         if before[p] is None:
             print("INSTALL", p)
@@ -294,6 +298,72 @@ def install(adb, device, entries, args):
     require(all(snapshot(adb, entries).values()) and resolve(adb) == old,
             "Recheck app and HOME state before continuing.")
     print("Three APKs verified on target. Default HOME unchanged.")
+
+
+def report_boot(adb, current, boot):
+    """The direct-boot clock is built in. The firmware routing flag is separate."""
+    try:
+        role = adb.shell("cmd", "role", "get-role-holders", "--user", "0", "android.app.role.HOME").strip()
+    except Refused:
+        role = ""
+    known = role and PKG_VALUE.fullmatch(role)
+    print("HOME role:", ("community" if role == HOME else "other") if known else "unknown",
+          "| HOME resolves:", "community" if current == LAUNCHER else "other",
+          "|", BOOT_PROP + ":", "community" if boot == HOME else "other" if boot else "unset")
+    if current == LAUNCHER and boot == HOME:
+        print("Startup routing already set. Direct Boot clock included. No reboot requested.")
+    return role if known else None
+
+
+def upgrade(adb, device, entries, args):
+    """Reconcile only verified prior releases. No installation of unrelated or absent apps."""
+    old, boot = resolve(adb), boot_home(adb)
+    role = report_boot(adb, old, boot)
+    before = snapshot(adb, entries, known_updates())
+    require(all(before.values()), "Missing community app. Use the first-install flow for absent packages.")
+    changed = [pkg for pkg in APPS if before[pkg] != VERSION]
+    for pkg in APPS:
+        print("UPDATE" if pkg in changed else "KEEP", pkg, before[pkg], "->", VERSION)
+    repair = args.ensure_boot and not boot
+    if args.ensure_boot:
+        require(old == LAUNCHER and role == HOME and boot in ("", HOME),
+                "Preserving existing startup choice. Use upgrade without --ensure-boot.")
+    if repair:
+        print("SET missing boot HOME flag for the existing community launcher.")
+    if not changed and not repair:
+        print("Already current. No download, install or settings write.")
+        return
+    idle(adb)
+    if not args.apply:
+        print("Preview only. No APK download or device writes.")
+        return
+    if args.state is None:
+        root = Path.home() / ".local" / "state" / "c3s-guide"
+        args.state = root / ("upgrade-" + VERSION + "-" + stamp().replace(":", "") + ".json")
+        private_file(args.state)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        print("Private journal: ~/.local/state/c3s-guide/" + args.state.name)
+    log = InstallLog(private_file(args.state))
+    log.require_new()
+    if changed:
+        fetch(args.cache, args.offline)
+        install(adb, device, entries, args, expected=(before, old, boot))
+        log.load()
+    else:
+        require(identify(adb) == device and resolve(adb) == old and boot_home(adb) == boot,
+                "Target or launcher changed. Inspect again.")
+        log.begin(device, old, boot, before)
+    log.check(identify(adb))
+    require(resolve(adb) == old and boot_home(adb) == boot, "Startup routing changed. Keep the journal.")
+    if repair:
+        idle(adb)
+        require(report_boot(adb, old, boot) == HOME, "HOME role changed. No boot flag written.")
+        log.phase("selected")
+        select_boot_home(adb, log)
+    configure(adb, device, entries, argparse.Namespace(command="verify", state=args.state))
+    now = report_boot(adb, resolve(adb), boot_home(adb))
+    require(role is None or now == role, "Check HOME role after upgrade. No further changes.")
+    print("Upgrade verified. Preferences and custom media were not reset.")
 
 
 def foreground(adb):
@@ -477,12 +547,15 @@ def arguments(argv):
     parser.add_argument("--adb", action=Once, help="Native ADB executable")
     parser.add_argument("--cache", type=Path, action=Once, help="Directory containing the three release APKs")
     sub = parser.add_subparsers(dest="command", required=True)
-    for cmd in ("fetch", "inspect", "install", "preview", "home", "verify", "stage", "restore"):
+    for cmd in ("fetch", "inspect", "install", "upgrade", "preview", "home", "verify", "stage", "restore"):
         p = sub.add_parser(cmd, allow_abbrev=False)
-        if cmd in ("install", "preview", "home", "verify", "restore"):
-            p.add_argument("--state", type=Path, action=Once, required=cmd != "install")
-        if cmd in ("install", "preview", "home", "stage", "restore"):
+        if cmd in ("install", "upgrade", "preview", "home", "verify", "restore"):
+            p.add_argument("--state", type=Path, action=Once, required=cmd not in ("install", "upgrade"))
+        if cmd in ("install", "upgrade", "preview", "home", "stage", "restore"):
             p.add_argument("--apply", action="store_true", help="Perform the reviewed change")
+        if cmd == "upgrade":
+            p.add_argument("--ensure-boot", action="store_true",
+                           help="Only for the already-selected community HOME, fill an empty firmware boot flag")
         if cmd == "stage":
             p.add_argument("--file", type=Path, action=Once, required=True)
         if cmd == "restore":
@@ -509,12 +582,14 @@ def main(argv=None):
         adb = Adb(args.serial, args.adb or "adb")
         device = identify(adb)
         if args.command == "inspect":
-            resolve(adb)
+            report_boot(adb, resolve(adb), boot_home(adb))
             present = snapshot(adb, entries, known_updates())
             print("C3S / SDK 34 / user 0. HOME resolved. Matching apps:",
                   sum(v == VERSION for v in present.values()), "Eligible updates:",
                   sum(v in HISTORY for v in present.values()))
             print("Firmware eligible for separate tuning checks:", device.known_build)
+        elif args.command == "upgrade":
+            upgrade(adb, device, entries, args)
         elif args.command == "install":
             install(adb, device, entries, args)
         elif args.command == "stage":

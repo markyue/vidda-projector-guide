@@ -70,24 +70,24 @@ printf '%s\n' "$OUT"
 
 轻桌面与天气必须同签名。自编译版本不能直接覆盖不同签名的发行版。`deploy.py` 固定核验本仓库此次发布的原始字节，自编译包请在独立环境按[安装说明](Install.md)手工安装。勿为安装自编译版本自动卸载已有应用。
 
-## 核验 v1.1.0
+## 核验 v1.2.0
 
 以下命令以从本仓库可信版本取得的摘要为准。用 `apksigner` 逐个比对签名证书 SHA-256。Android 安装时也会核验签名。
 
 ```sh
 python3 tools/deploy.py fetch
-DIR="$HOME/.cache/vidda-c3s-guide/1.1.0"
+DIR="$HOME/.cache/vidda-c3s-guide/1.2.0"
 if [ -d apks ]; then DIR=apks; fi
 for app in Weather Live Home; do
-    apksigner verify --verbose --print-certs "$DIR/C3S-$app-1.1.0.apk" || exit 1
+    apksigner verify --verbose --print-certs "$DIR/C3S-$app-1.2.0.apk" || exit 1
 done
 ```
 
-发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.1.0/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
+发布证书 SHA-256 为 `878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b`。每个文件的名称、字节数、包名和哈希见 [manifest.json](../release/1.2.0/manifest.json)。自行构建的签名、构建元数据等可能不同，不要求大家重签后得到相同哈希。
 
 ## 验证范围
 
-本次发布在 JDK 17 和 Android SDK 34 上运行全部测试，构建三份 Release APK。Android JVM 测试 139 项通过，含轻桌面 121、轻直播 16、天气 2。17 组独立 Java 检查也已单独执行。Python 测试 81 项通过，包含 FFmpeg 实际转码和模拟设备流程。Release Lint 报告 0 个错误，15 个警告，涉及电视横屏、矢量图尺寸、视图构造、触控可访问性、多语言布局和旧系统备份配置。
+本次发布在 JDK 17 和 Android SDK 34 上构建三份 Release APK。Android JVM 测试 146 项通过，含轻桌面 128、轻直播 16、天气 2。17 组独立 Java 检查也已单独执行。Python 测试 100 项通过，覆盖 FFmpeg 实际转码、模拟设备升级、开机标记补齐与恢复、同款素材校验和无网络预演。Release Lint 报告零错误、12 个警告，涉及横屏声明、矢量图、视图构造、多语言布局和旧系统备份配置。
 
 - Android JVM 测试覆盖遥控移焦、首排排序、空应用列表、启动过渡、时钟、选城、屏保输入、分类返回、提示规则、空直播清单、导入回退、HTTPS 订阅和换台策略。可在各模块的 `build/reports/tests/testDebugUnitTest/` 查看结果。
 - Python 测试覆盖发行清单、权限边界、只读预演、历史包升级、离线包校验、断线、开机属性和主屏恢复、单机遥控、频道暂存及壁纸、图标导入恢复。模拟 ADB 和模拟 HTTP 响应用于核对命令、状态和失败处理。

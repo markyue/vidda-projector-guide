@@ -56,25 +56,27 @@ public final class Home extends Activity {
     private static final int WATCH=-6;
     private static java.lang.ref.WeakReference<Home> self=new java.lang.ref.WeakReference<>(null);
     // Keep existing defaults on upgrade. Only an explicit pin fills the sixth slot.
-    private static final int DEFAULT_PINS=5, GRID=6, PAGE=GRID*3;
-    private static final int TOP=786, PITCH=226, OPEN_Y=-676;
-    private static final int SLOT=294, DOCK_LEFT=960-HomeApps.MAX*SLOT/2;
+    private static final int GRID=HomeApps.MAX, PAGE=GRID*3;
+    private static final int TOP=TvTheme.TOP, PITCH=TvTheme.ROW, OPEN_Y=TvTheme.GRID_Y-TvTheme.CARD_TOP-TOP-PITCH;
+    private static final int SLOT=TvTheme.SLOT, DOCK_LEFT=960-HomeApps.MAX*SLOT/2;
     private final Set<String> dirty=new LinkedHashSet<>();
-    private Card libraryCard;
+    private View rail,shade;
+    private int mainSlot(){return firstCount<=5?336:SLOT;}
+    private int homeLeft(int i){return 960-HomeApps.MAX*mainSlot()/2+i*mainSlot();}
     private int displayedPage=-1;
-    private boolean libraryShortcut(){return firstCount==5 && lastPage()>0;}
     private final List<Card> cards=new ArrayList<>(PAGE);
     private final List<Card> favorites=new ArrayList<>(HomeApps.MAX), more=new ArrayList<>(PAGE);
     private FrameLayout root,favoriteLayer,moreLayer;
     private Atmosphere backdrop;
     private Aerial flight;
     private ToolButton controls;
-    private long lastLift=-1000;
     private boolean toolsOpen;
     private TextView clock,day,subtitle;
     private ClockPanel clockPanel;
     private HeaderGlass header;
-    private boolean laidOut,wallpaperStarted,expanded;
+    private boolean laidOut,expanded;
+    private int sceneRequest;
+    private long[] sceneRevision;
     // Direct Boot: while the user is still locked (credential storage unavailable),
     // onCreate builds only the LockedScreen. All desktop state stays inert until
     // ACTION_USER_UNLOCKED / onResume confirms isUserUnlocked().
@@ -419,41 +421,61 @@ public final class Home extends Activity {
         // Package-manager work can overlap view creation. Only its result touches views.
         load(true);
         tileText.setTypeface(UiFont.medium(this));
-        tileText.setTextSize(27);tileText.setTextAlign(Paint.Align.CENTER);
-        tileText.setShadowLayer(7,0,2,0x66000000);
+        tileText.setTextSize(TvTheme.NAME_SIZE);tileText.setTextAlign(Paint.Align.CENTER);
+        tileText.setShadowLayer(7,0,2,0xbb000000);
         scale=Math.min(getResources().getDisplayMetrics().widthPixels/1920f,getResources().getDisplayMetrics().heightPixels/1080f);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         root=new FrameLayout(this);root.setClipChildren(false);root.setClipToPadding(false);
         backdrop=new Atmosphere();root.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
         weather=new WeatherView(this);
-        header=new HeaderGlass(this,weather);root.addView(header,at(0,0,1088,244));
-        clock=text(46,0xfffcfdff,false,Gravity.START);ClockPanel.applySaved(clock);
-        clock.setLetterSpacing(-.036f);clock.setShadowLayer(px(8),0,px(2),0x94000000);
-        root.addView(clock,at(86,48,135,64));
-        day=text(25,0xe9f8faff,true,Gravity.START);day.setShadowLayer(px(6),0,px(2),0x94000000);
-        root.addView(day,at(296,56,202,52));weather.bind(header,day);
-        subtitle=text(23,0xf4eef5ff,false,Gravity.CENTER);root.addView(subtitle,at(610,1019,700,50));
+        header=new HeaderGlass(this);root.addView(header,at(128,66,990,450));
+        clock=text(TvTheme.CLOCK,TvTheme.TEXT,false,Gravity.START);ClockPanel.applySaved(clock);
+        clock.setLetterSpacing(-.04f);clock.setShadowLayer(px(9),0,px(3),0x72000000);
+        header.addView(clock,at(0,0,272,112));
+        day=text(TvTheme.DATE,0xd4e8eef9,true,Gravity.START);day.setShadowLayer(px(7),0,px(2),0x66000000);
+        header.addView(day,at(6,121,284,50));
+        header.size(ClockPanel.size(this));
+        shade=new View(this){
+            @Override protected void onDraw(Canvas c){
+                Paint brush=backdrop.p;
+                if(backdrop.haze==null)return;
+                brush.setShader(backdrop.haze);brush.setColor(0xb8ffffff);
+                c.drawRect(0,0,getWidth(),getHeight(),brush);
+                brush.setShader(null);
+            }
+        };
+        shade.setAlpha(0);shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        rail=new View(this){
+            @Override protected void onDraw(Canvas c){
+                if(backdrop.shelf>0){c.save();c.scale(scale,scale);backdrop.shelf(c);c.restore();}
+            }
+        };
+        rail.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        root.addView(rail,new FrameLayout.LayoutParams(-1,-1));
+        subtitle=text(26,TvTheme.MUTED,false,Gravity.CENTER);
+        root.addView(subtitle,at(405,700,1110,52));
         subtitle.setShadowLayer(px(7),0,px(2),0x99000000);
         weather.setOnClickListener(v->activate(-5));
         weather.setOnFocusChangeListener((v,on)->{
             if(on && laidOut){focus=-5;if(toolsOpen)toolbar(-5);}
             if(!on)collapseWeather();
-            weather.refresh();
+            header.focus(on);weather.refresh();
         });
-        root.addView(weather,at(76,40,988,192));
+        header.addView(weather,at(0,0,990,450));
         climate=new SkyClient(this,extras,(data,busy)->weather.update(data,busy,climate.selected(),climate.name()));
         favoriteLayer=layer();
         moreLayer=layer();
         FrameLayout stage=new FrameLayout(this);
         stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
-        flight=new Aerial(this,stage,root,backdrop,()->awake && normal && laidOut && !opening && !previewing && welcome==null &&
+        flight=new Aerial(this,stage,root,backdrop,()->awake && normal && !opening && !previewing && welcome==null &&
             page==0 && !expanded && !editingClock() && moving<0 && holding<0 && (menu==null || !menu.open)
             && !choosing && !SkipService.route.pending(SystemClock.uptimeMillis()));
         setContentView(stage);
         for(int n=0;n<5;n++){
             final int id=n==4?WATCH:n-4;
-            final String name=new String[]{"更多应用","传应用","开屏助手","系统设置","影视直达"}[n];
-            ToolButton t=new ToolButton(n);
+            final String name=new String[]{"控制中心","传应用","开屏助手","系统设置","影视直达"}[n];
+            ToolButton t=new ToolButton(n==0?5:n);
             t.setFocusable(true);t.setClickable(true);t.setContentDescription(name);
             t.setOnClickListener(v->activate(id));
             TextView label=t.label;
@@ -463,8 +485,8 @@ public final class Home extends Activity {
                 if(f)label.setText(id==-4&&page!=0?"返回常用":name);
                 label.setAlpha(f?1:0);
                 t.invalidate();
-                float target=f?1.04f:1f;
-                t.setScaleX(target);t.setScaleY(target);
+                float target=f?TvTheme.SCALE:1f;
+                TvTheme.scale(t,target);
             });
             buttons.add(t);
             root.addView(t,at(1417+109*(n==4?0:n),71,78,78));
@@ -473,7 +495,7 @@ public final class Home extends Activity {
         controls=new ToolButton(5);
         controls.setContentDescription("控制中心");
         controls.setOnClickListener(v->move(-4));
-        root.addView(controls,at(1755,42,78,78));
+        root.addView(controls,at(TvTheme.TOOL_X,TvTheme.TOOL_Y,78,78));
         controls.setScaleX(.87f);controls.setScaleY(.87f);
         bindTransfer();
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_PACKAGE_ADDED);f.addAction(Intent.ACTION_PACKAGE_REMOVED);
@@ -487,18 +509,29 @@ public final class Home extends Activity {
         if(state!=null){page=state.getInt("page");focus=state.getInt("focus");}
     }
     private void wallpaper(){
-        if(!normal || wallpaperStarted)return;
-        wallpaperStarted=true;
+        if(!normal)return;
+        final int request=++sceneRequest;
+        final long[] last=sceneRevision;
         final Bitmap fallback=wallpaper;
         extras.execute(()->{
+            long[] current=Wallpaper.revision(this);
+            if(java.util.Arrays.equals(last,current))return;
             Wallpaper scene=Wallpaper.load(this,fallback);
+            if(!java.util.Arrays.equals(current,Wallpaper.revision(this))){
+                // A transfer just finished. Read once more on the next resume.
+                // Leave a pending first load usable if no previous scene exists.
+                if(last!=null)return;
+                current=null;
+            }
+            final long[] loaded=current;
             Bitmap b=scene.still;
             if(b!=null)b.prepareToDraw();
             // One tiny color sample for the shelf. Never sample the screen or a video.
             Bitmap tint=b==null?null:Bitmap.createScaledBitmap(b,48,27,true);
             ui.post(()->{
-                if(isDestroyed() || !normal || backdrop==null)return;
-                wallpaper=b;backdrop.tint(tint);header.tint(backdrop.haze);backdrop.invalidate();
+                if(isDestroyed() || !normal || backdrop==null || request!=sceneRequest)return;
+                sceneRevision=loaded;
+                wallpaper=b;backdrop.tint(tint);backdrop.invalidate();rail.invalidate();shade.invalidate();
                 flight.asset(scene.movie,scene.bundled);
                 if(welcome!=null && b!=null){
                     replaceWelcome(b);
@@ -595,12 +628,12 @@ public final class Home extends Activity {
         ToolButton watch=buttons.get(4);
         watch.setVisibility(origins.any()?View.VISIBLE:View.GONE);
         watch.label.setVisibility(watch.getVisibility());
-        int x=1755;
+        int x=TvTheme.TOOL_X;
         place(buttons.get(3),x,78);
-        place(buttons.get(2),x-=84,78);
-        if(transfer!=null)place(send,x-=84,78);
-        if(origins.any())place(watch,x-=84,78);
-        place(apps,x-84,78);
+        place(buttons.get(2),x-=TvTheme.STEP,78);
+        if(transfer!=null)place(send,x-=TvTheme.STEP,78);
+        if(origins.any())place(watch,x-=TvTheme.STEP,78);
+        place(apps,x-TvTheme.STEP,78);
         toolbar(focus);
     }
     // Only the movie shortcut and Control Center are visible at rest. Navigation
@@ -616,15 +649,15 @@ public final class Home extends Activity {
         controls.setVisibility(open?View.GONE:View.VISIBLE);
         if(origins.any()){
             ToolButton w=buttons.get(4);
-            int dx=open?0:px(transfer==null?96:180);
+            int dx=open?0:px(transfer==null?TvTheme.STEP:2*TvTheme.STEP);
             w.setTranslationX(dx);w.label.setTranslationX(dx);
         }
     }
     private void place(ToolButton tool,int x,int width){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)tool.getLayoutParams();
         if(lp.leftMargin==px(x) && lp.width==px(width))return;
-        tool.setLayoutParams(at(x,42,width,78));
-        tool.label.setLayoutParams(at(x+width/2-60,118,120,36));
+        tool.setLayoutParams(at(x,TvTheme.TOOL_Y,width,78));
+        tool.label.setLayoutParams(at(x+width/2-76,182,152,42));
     }
     private void applyTiles(List<Library.Tile> data,Library.Origins next){
         if(isDestroyed() || !normal || origins==null)return;
@@ -644,12 +677,10 @@ public final class Home extends Activity {
         // change only the boundary, leaving the combined list identical.
         if(!tiles.equals(data) || !laidOut || changed || (pinned>=0 && pinned!=firstCount)){
             String keep=keepPkg!=null?(keepPkg.isEmpty()?null:keepPkg):focus>=0 && focus<cards.size() && cards.get(focus).item!=null?cards.get(focus).item.pkg:null;
-            tiles.clear();tiles.addAll(data);firstCount=0;
-            if(pinned>=0)firstCount=pinned;
-            else {
-                while(firstCount<DEFAULT_PINS && firstCount<tiles.size() && Library.index(tiles.get(firstCount).pkg)>=0)firstCount++;
-                if(firstCount==0)firstCount=Math.min(DEFAULT_PINS,tiles.size());
-            }
+            tiles.clear();tiles.addAll(data);
+            // Fresh profiles use the first six launchable apps in Library order.
+            // Keep the user's exact choices, including a deliberately shorter row.
+            firstCount=pinned>=0?pinned:Math.min(GRID,tiles.size());
             page=Math.max(0,Math.min(page,lastPage()));
             int wanted=focus;
             laidOut=false;
@@ -685,8 +716,7 @@ public final class Home extends Activity {
     }
     private String title(){
         if(moving>=0)return "← →  移动        确定  放下        返回  取消";
-        if(page==0)return "";
-        return (lastPage()>1?"更多应用     "+page+" / "+lastPage()+"      ":"")+"菜单键  添加到主界面";
+        return "";
     }
     private void openMenu(int item){
         if(!normal || !awake || opening || !laidOut || item<0 || item>=cards.size())return;
@@ -731,7 +761,7 @@ public final class Home extends Activity {
         if(key==KeyEvent.KEYCODE_DPAD_UP)menu.step(-1);
         else if(key==KeyEvent.KEYCODE_DPAD_DOWN)menu.step(1);
         else if(e.getRepeatCount()!=0)return;
-        else if(key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_NUMPAD_ENTER)choose(menu.selected);
+        else if(key==KeyEvent.KEYCODE_DPAD_CENTER || key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_NUMPAD_ENTER)menu.performClick();
         else if(key==KeyEvent.KEYCODE_BACK || key==KeyEvent.KEYCODE_MENU)menu.close();
     }
     // Apple TV style pick-up: hold OK ~650 ms on a main-row app to lift it, LEFT/RIGHT carries
@@ -740,7 +770,7 @@ public final class Home extends Activity {
     // (translation/scale/alpha, 200 ms, accelerate-decelerate) show the glide.
     // No query, no decode, no layout pass.
     static final long HOLD_MS=650,GLIDE_MS=200;
-    static final float LIFT=1.055f,DIM=.55f;
+    static final float LIFT=TvTheme.SCALE,DIM=.55f;
     private static final android.view.animation.Interpolator EASE=new android.view.animation.AccelerateDecelerateInterpolator();
     private int holding=-1;
     private List<Library.Tile> before;
@@ -788,7 +818,7 @@ public final class Home extends Activity {
             if(was[i][0]==want)continue;
             for(int k=0;k<n;k++)if(was[k][0]==want){
                 from[i].restore(was[k]);tiles.set(i,want);
-                dx[i]=from[k].getTranslationX()+px(DOCK_LEFT+k*SLOT)-px(DOCK_LEFT+i*SLOT);
+                dx[i]=from[k].getTranslationX()+px(homeLeft(k))-px(homeLeft(i));
                 break;
             }
         }
@@ -844,25 +874,21 @@ public final class Home extends Activity {
             int i=pool.size();
             Card card=new Card(i,main);
             pool.add(card);
-            layer.addView(card,at(DOCK_LEFT+SLOT*(i%GRID),TOP+(main?0:PITCH*(1+i/GRID)),SLOT,230));
+            layer.addView(card,at(DOCK_LEFT+SLOT*(i%GRID),TOP+(main?0:PITCH*(1+i/GRID)),SLOT,main?190:248));
         }
     }
     private void bind(List<Card> pool,int p){
         int n=count(p),start=offset(p);
         grow(pool,n);
         if(p==0){
-            // Shift the single layer instead of relaying out individual cards.
-            int shown=libraryShortcut()?GRID:n;
-            favoriteLayer.setTranslationX(px((HomeApps.MAX-shown)*SLOT/2));
-            backdrop.dockCount(shown);
-            if(libraryShortcut() && libraryCard==null){
-                libraryCard=new Card(5,true);
-                libraryCard.setContentDescription("应用库");
-                libraryCard.label="应用库";
-                libraryCard.setOnLongClickListener(null);
-                favoriteLayer.addView(libraryCard,at(DOCK_LEFT+5*SLOT,TOP,SLOT,230));
+            favoriteLayer.setTranslationX(px((HomeApps.MAX-n)*mainSlot()/2));
+            backdrop.dockCount(n);
+            for(int i=0;i<n;i++){
+                Card tile=pool.get(i);
+                FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)tile.getLayoutParams();
+                if(lp.width!=px(mainSlot()) || lp.leftMargin!=px(homeLeft(i)))
+                    tile.setLayoutParams(at(homeLeft(i),TOP,mainSlot(),190));
             }
-            if(libraryCard!=null)libraryCard.setVisibility(libraryShortcut()?View.VISIBLE:View.GONE);
         }
         for(int i=0;i<pool.size();i++)pool.get(i).bind(i<n?tiles.get(start+i):null);
     }
@@ -877,16 +903,12 @@ public final class Home extends Activity {
         cards.clear();
         cards.addAll(pool.subList(0,count(page)));
         // Park the entire grid below the screen while the first row has focus.
-        // It cannot take touch or accessibility focus until Down or Library.
+        // It cannot take touch or accessibility focus until a downward navigation gesture.
         if(home)bind(more,1);
-        favoriteLayer.setVisibility(page<=1?View.VISIBLE:View.INVISIBLE);
-        moreLayer.setVisibility(lastPage()>0?View.VISIBLE:View.INVISIBLE);
+        favoriteLayer.setVisibility(View.VISIBLE);
         for(Card c:more){c.setClickable(!home);c.setLongClickable(!home);}
         for(Card c:favorites){c.setClickable(home);c.setLongClickable(home);}
-        if(libraryCard!=null)libraryCard.setClickable(home);
-        position(favoriteLayer,home?0:OPEN_Y,home,slide);
-        position(moreLayer,home?1080-TOP-PITCH+40:page==1?OPEN_Y:OPEN_Y-107,!home,slide);
-        if(wasHome!=home)backdrop.invalidate();
+        scrollToApps(home,slide);
         String title=title();
         if(!title.contentEquals(subtitle.getText()))subtitle.setText(title);
         move(cards.isEmpty()?-4:wanted);
@@ -895,20 +917,83 @@ public final class Home extends Activity {
         welcomeReady();
         if(awake)fill();
     }
-    private void position(FrameLayout layer,int y,boolean active,boolean animate){
+    // The same five or six favorite views stay on screen during the entire
+    // journey. A single driver also moves the translucent shelf and lower rows.
+    private long slideStart,slideDuration;
+    private float slideFrom,slideEnd;
+    private float travel;
+    private void access(FrameLayout layer,boolean active){
         layer.setDescendantFocusability(active?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         layer.setImportantForAccessibility(active?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        layer.animate().cancel();
-        if(animate)layer.animate().translationY(px(y)).setDuration(265)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
-                .withEndAction(()->{
-                    if(layer==moreLayer && page==0 && !active)layer.setVisibility(View.INVISIBLE);
-                }).start();
-        else{
-            layer.setTranslationY(px(y));
-            if(layer==moreLayer && !active)layer.setVisibility(View.INVISIBLE);
-        }
     }
+    private void frame(float value){
+        travel=value;
+        float y=value*px(OPEN_Y);
+        favoriteLayer.setTranslationY(y);
+        rail.setTranslationY(y);
+        moreLayer.setTranslationY(y+(1-value)*px(65));
+        float alpha=1-Math.min(1,value*1.65f);
+        header.setTranslationY(-px(135)*value);header.setAlpha(alpha);
+        controls.setAlpha(alpha);
+        if(origins.any())buttons.get(4).setAlpha(alpha);
+        shade.setAlpha(value);
+    }
+    private void scrollToApps(boolean home,boolean animate){
+        root.removeCallbacks(slideFrame);
+        access(favoriteLayer,home);access(moreLayer,!home);
+        header.setImportantForAccessibility(home?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        weather.setClickable(home);controls.setClickable(home);
+        buttons.get(4).setClickable(home);
+        slideEnd=home?0:1;
+        if(!animate || Math.abs(slideEnd-travel)<.001f || !android.animation.ValueAnimator.areAnimatorsEnabled()){
+            frame(slideEnd);moreLayer.setVisibility(home?View.INVISIBLE:View.VISIBLE);return;
+        }
+        moreLayer.setVisibility(View.VISIBLE);
+        slideFrom=travel;slideStart=SystemClock.uptimeMillis();
+        slideDuration=(long)(148+212*Math.abs(slideEnd-travel));
+        root.postOnAnimation(slideFrame);
+    }
+    private final Runnable slideFrame=new Runnable(){
+        @Override public void run(){
+            if(isDestroyed())return;
+            float t=Math.min(1f,(SystemClock.uptimeMillis()-slideStart)/(float)slideDuration);
+            if(t>=1){
+                frame(slideEnd);
+                if(page==0)moreLayer.setVisibility(View.INVISIBLE);
+            }else{
+                frame(slideFrom+(slideEnd-slideFrom)*TvTheme.SLIDE.getInterpolation(t));
+                root.postOnAnimation(this);
+            }
+        }
+    };
+    // Vertical touch gestures and a remote's Down/Up use the exact same path.
+    private float touchX,touchY;
+    private boolean canSwipe,swiping;
+    private boolean swipe(MotionEvent e){
+        int type=e.getActionMasked();
+        if(type==MotionEvent.ACTION_DOWN){
+            touchX=e.getX();touchY=e.getY();swiping=false;
+            canSwipe=awake && laidOut && !expanded && !previewing && !editingClock() && !opening && moving<0 &&
+                (menu==null || !menu.open) && lastPage()>0;
+        }
+        if(!canSwipe)return false;
+        float dy=e.getY()-touchY,dx=e.getX()-touchX;
+        if(type==MotionEvent.ACTION_MOVE && !swiping && Math.abs(dy)>px(30) && Math.abs(dy)>1.5f*Math.abs(dx)){
+            swiping=true;cancelHold();
+            MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);cancel.recycle();
+        }
+        if(type==MotionEvent.ACTION_UP || type==MotionEvent.ACTION_CANCEL){
+            canSwipe=false;
+            if(swiping && type==MotionEvent.ACTION_UP && Math.abs(dy)>px(66)){
+                if(dy<0 && page<lastPage())change(page+1,Math.max(0,focus%GRID));
+                else if(page>0 && dy>0)change(page-1,page==1?drawerFrom:Math.max(0,focus%GRID));
+                else if(page==0 && dy>0)change(1,Math.max(0,focus%GRID));
+            }
+        }
+        return swiping;
+    }
+
     // A single page owns at most six favorite and eighteen drawer pictures.
     // Never keep a separate bitmap map or an ActivityInfo cache for old packages.
     private void fill(){
@@ -989,9 +1074,7 @@ public final class Home extends Activity {
         // three and a restored transfer selection both fall back to Apps.
         if(to==-3 && transfer==null)to=focus==-4?-2:-4;
         if(to==WATCH && !origins.any())to=-4;
-        if(to==5 && page==0 && libraryShortcut()){
-            if(directFocus(libraryCard))focus=5;
-        }else if(to==WATCH){
+        if(to==WATCH){
             if(directFocus(buttons.get(4)))focus=WATCH;
         }else if(to==-5){
             if(directFocus(weather))focus=-5;
@@ -1033,7 +1116,7 @@ public final class Home extends Activity {
                 else move(focus-5);
             }else if(code==20)change(1,Math.min(focus,GRID-1));
             else if(code==21 && focus>0)move(focus-1);
-            else if(code==22 && focus+1<(libraryShortcut()?GRID:cards.size()))move(focus+1);
+            else if(code==22 && focus+1<cards.size())move(focus+1);
             return;
         }
         int col=focus%GRID;
@@ -1054,13 +1137,14 @@ public final class Home extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN)dismissWelcome(false);
         if(normal && flight!=null && flight.touch(e))return true;
+        if(normal && swipe(e))return true;
         return super.dispatchTouchEvent(e);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(!normal)return super.dispatchKeyEvent(e);
         // Handle the whole Back gesture here. Its repeats and release must
         // never wake the saver that the first down just opened.
-        if(e.getKeyCode()==KeyEvent.KEYCODE_BACK){
+        if(e.getKeyCode()==KeyEvent.KEYCODE_BACK || e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE){
             if(e.getAction()==KeyEvent.ACTION_DOWN && e.getRepeatCount()==0)back(e.getDownTime());
             return true;
         }
@@ -1107,8 +1191,7 @@ public final class Home extends Activity {
         if(key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_SETTINGS){
             if(down && e.getRepeatCount()==0){
                 // MENU on an app card edits the main row; elsewhere it still opens 开屏助手.
-                if(key==KeyEvent.KEYCODE_MENU && page==0 && focus==5 && libraryShortcut())activate(5);
-                else if(key==KeyEvent.KEYCODE_MENU && focus>=0 && focus<cards.size() && laidOut)openMenu(focus);
+                if(key==KeyEvent.KEYCODE_MENU && focus>=0 && focus<cards.size() && laidOut)openMenu(focus);
                 else activate(key==KeyEvent.KEYCODE_MENU?-2:-1);
             }
             return true;
@@ -1152,16 +1235,15 @@ public final class Home extends Activity {
         else if(moving>=0)cancelMove(true);
         else if(expanded)collapseWeather();
         else if(opening)cancelOpen();
-        else if(page>0)change(0,0);
-        else if(focus<0)move(0);
-        else if(!pending && laidOut && !cards.isEmpty() && awake && hasWindowFocus()
-                && (downTime<=0 || downTime>=focusedSince) && now-focusedSince>=350
+        else if(page>0)change(0,drawerFrom);
+        // A fresh Back from any primary focus opens the video. A held key
+        // belonging to a previous activity must not leak across windows.
+        else if(!pending && !cards.isEmpty() && awake && hasWindowFocus() && (downTime<=0 || downTime>=focusedSince)
                 && flight!=null && flight.preview())return;
         if(flight!=null)flight.wake();
     }
     private void activate(int item){
         if(!normal || !awake || opening)return;
-        if(item==5 && page==0 && libraryShortcut()){change(1,0);return;}
         if(item==WATCH){
             if(!origins.any())return;
             opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
@@ -1175,7 +1257,7 @@ public final class Home extends Activity {
             else toggleWeather();
             return;
         }
-        if(item==-4){if(page>0)change(0,0);else if(lastPage()>0)change(1,0);return;}
+        if(item==-4){if(page>0)change(0,0);else if(firstCount==0 && lastPage()>0)change(1,0);else activate(-2);return;}
         if(item==-2){show(new Intent(this,Main.class));return;}
         if(item==-1){show(new Intent(Settings.ACTION_SETTINGS));return;}
         Library.Tile tile;
@@ -1294,6 +1376,7 @@ public final class Home extends Activity {
     }
     @Override protected void onDestroy(){
         if(flight!=null)flight.pause();
+        if(root!=null)root.removeCallbacks(slideFrame);
         if(self.get()==this)self.clear();
         unregisterUnlockReceiver();
         ui.removeCallbacks(lockedTick);
@@ -1327,6 +1410,7 @@ public final class Home extends Activity {
         }
         if(flight!=null)out.println(flight.state());
         out.println("C3S-PANEL clock="+(editingClock()?1:0)+" weight="+clock.getTypeface().getWeight()+" forecast="+(expanded?1:0));
+        out.println("C3S-THEME zoom="+header.getScaleX()+" size="+ClockPanel.size(this)+" clockPx="+clock.getTextSize()+" row="+TOP+" travel="+travel);
         out.println("C3S-LOCKEDUI fades="+lockedFades+" fading="+(lockedFade!=null?1:0)+" preview="+(previewing?1:0)
             +" welcome="+(welcome!=null?1:0));
         out.println("C3S-PINS pins="+(pins==null?"default":Integer.toString(pins.size()))+" first="+firstCount+
@@ -1351,19 +1435,7 @@ public final class Home extends Activity {
             setOnLongClickListener(v->{if(main!=(page==0))return false;openMenu(id);return true;});
             setOnFocusChangeListener((v,on)->{
                 if(on && laidOut){focus=id;if(toolsOpen)toolbar(id);}
-                // Run focus lift on the compositor. Do not allocate new bitmaps or animate the scene.
-                if(moving<0 && laidOut && getTranslationX()==0f && getTranslationZ()==0f && getAlpha()==1f){
-                    animate().cancel();
-                    setPivotX(px(SLOT/2));setPivotY(px(96));
-                    long now=SystemClock.uptimeMillis();
-                    boolean lift=on && now-lastLift>=80;
-                    if(on)lastLift=now;
-                    if(lift){
-                        setScaleX(.89f);setScaleY(.89f);
-                        animate().scaleX(1).scaleY(1).setDuration(155)
-                            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f)).start();
-                    }else{setScaleX(1);setScaleY(1);}
-                }
+                emphasize(on);
                 invalidate();
             });
         }
@@ -1375,7 +1447,7 @@ public final class Home extends Activity {
         // dx: start offset for a glide into place, NaN keeps the current translation.
         void pose(boolean lifted,boolean dim,float dx){
             if(!Float.isNaN(dx))setTranslationX(dx);
-            setPivotX(px(SLOT/2));setPivotY(px(95));
+            setPivotX(px((main?mainSlot():SLOT)/2));setPivotY(px(95));
             // During a swap the lifted app must pass above its neighbour in
             // either direction, independently of the original child order.
             setTranslationZ(lifted?1f:0f);
@@ -1390,7 +1462,7 @@ public final class Home extends Activity {
             releaseArt();
             String name=t==null?"":t.name;
             setContentDescription(name);
-            label=TextUtils.ellipsize(name,tileText,main?SLOT-18:328,TextUtils.TruncateAt.END).toString();
+            label=TextUtils.ellipsize(name,tileText,TvTheme.WIDTH,TextUtils.TruncateAt.END).toString();
             setVisibility(t==null?INVISIBLE:VISIBLE);
         }
         void releaseArt(){
@@ -1403,58 +1475,53 @@ public final class Home extends Activity {
             if(bitmap!=null){
                 image=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
                 Matrix m=new Matrix();
-                m.setScale(252f/bitmap.getWidth(),148f/bitmap.getHeight());
+                float factor=Math.min((float)TvTheme.WIDTH/bitmap.getWidth(),TvTheme.HEIGHT/bitmap.getHeight());
+                m.setScale(factor,factor);
+                // Edge clamping supplies the few extra rows of background. Neither
+                // the original banner nor its logo is stretched, cut or replaced.
+                m.postTranslate((TvTheme.WIDTH-bitmap.getWidth()*factor)/2,(TvTheme.HEIGHT-bitmap.getHeight()*factor)/2);
                 image.setLocalMatrix(m);
             }
             invalidate();
         }
+        // Only the artwork is scaled. The baseline is independent of focus.
+        private float emphasis;
+        private android.animation.ValueAnimator focusMotion;
+        private void emphasize(boolean on){
+            if(focusMotion!=null){focusMotion.cancel();focusMotion=null;}
+            float end=on?1:0;
+            if(!laidOut || moving>=0 || !isShown() || !android.animation.ValueAnimator.areAnimatorsEnabled()){
+                emphasis=end;invalidate();return;
+            }
+            focusMotion=android.animation.ValueAnimator.ofFloat(emphasis,end);
+            focusMotion.setDuration(TvTheme.duration((int)TvTheme.DURATION));
+            focusMotion.setInterpolator(TvTheme.EASE);
+            focusMotion.addUpdateListener(anim->{emphasis=(float)anim.getAnimatedValue();invalidate();});
+            focusMotion.start();
+        }
+        @Override protected void onDetachedFromWindow(){
+            if(focusMotion!=null){focusMotion.cancel();focusMotion=null;}
+            super.onDetachedFromWindow();
+        }
         @Override protected void onDraw(Canvas c){
-            boolean on=isFocused(),lifted=main && moving>=0 && moving<favorites.size() && favorites.get(moving)==this;
-            boolean large=on || lifted;
+            boolean lifted=main && moving>=0 && moving<favorites.size() && favorites.get(moving)==this;
+            boolean active=isFocused() || lifted;
+            TileFrame box=main && firstCount<=5?TileFrame.FIVE:TileFrame.SIX;
+            float w=box.width,h=box.height;
+            float zoom=moving>=0?1:1+(TvTheme.SCALE-1)*emphasis;
             Paint p=tilePaint;
             c.save();c.scale(scale,scale);
-            c.save();c.translate(147,96);
-            if(large)c.scale(1.12f,1.12f);
-            // Preserve the native aspect ratio of the 16:9 TV banners.
-            c.scale(1f,252f*9/(16*148f));
-            c.translate(-126,-74);
-            p.setStyle(Paint.Style.FILL);p.setShader(null);
-            if(large){
-                // Taper the shadow in a few fixed contours on the tile alone.
-                for(int i=6;i>=0;i--){
-                    float d=i*.74f;
-                    p.setColor(0x10000612);
-                    c.drawRoundRect(-d,7-d,252+d,156+d,23+d,23+d,p);
-                }
+            c.save();c.translate((main?mainSlot():SLOT)/2f,main?95f:TvTheme.CARD_TOP+h/2);
+            c.scale(zoom,zoom);c.translate(-w/2,-h/2);
+            box.draw(c,p,image==null?art.slate:image,moving>=0?(lifted?1:0):emphasis);
+            if(image==null && loaded && !label.isEmpty()){
+                tileText.setColor(TvTheme.TEXT);
+                c.drawText(label,0,Character.charCount(label.codePointAt(0)),w/2,h/2+11,tileText);
             }
-            p.setColor(0xffffffff);p.setShader(this==libraryCard?art.library:image!=null?image:art.slate);
-            c.drawRoundRect(0,0,252,148,23,23,p);
-            p.setShader(null);
-            if(this==libraryCard){
-                art.drawLibrary(c,p,large);
-            }else if(image==null && loaded && !label.isEmpty()){
-                tileText.setColor(0xfff4f6fb);
-                c.drawText(label,0,Character.charCount(label.codePointAt(0)),126,84,tileText);
-            }
-            if(image==null){
-                p.setColor(0xffffffff);p.setShader(large?art.light:art.soft);
-                c.drawRoundRect(0,0,252,148,23,23,p);
-            }
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(large?2.2f:1.1f);
-            p.setShader(large?art.edge:art.rim);
-            c.drawRoundRect(1,1,251,147,22,22,p);
-            p.setShader(null);
-            if(large){
-                p.setStrokeWidth(3.5f);p.setColor(0x980e1625);
-                c.drawRoundRect(-1.5f,-1.5f,253.5f,149.5f,24.5f,24.5f,p);
-                p.setStrokeWidth(2.9f);p.setColor(0xf7ffffff);
-                c.drawRoundRect(-4.5f,-4.5f,256.5f,152.5f,27.5f,27.5f,p);
-            }
-            p.setStyle(Paint.Style.FILL);
             c.restore();
-            if(on && moving<0){
-                tileText.setColor(0xfffafbff);
-                c.drawText(label,SLOT/2,215,tileText);
+            if(!main && moving<0){
+                tileText.setColor(active?TvTheme.TEXT:0xe1f4f7fc);
+                c.drawText(label,SLOT/2f,TvTheme.CARD_TOP+h+TvTheme.LABEL_GAP+35,tileText);
             }
             c.restore();
         }
@@ -1463,27 +1530,9 @@ public final class Home extends Activity {
     private static final class TileArt{
         final Shader light=new RadialGradient(53,-44,206,new int[]{0x8cffffff,0x37ffffff,0x08ffffff,0x00ffffff},
             new float[]{0,.38f,.73f,1},Shader.TileMode.CLAMP);
-        final Shader soft=new LinearGradient(15,0,48,148,0x1effffff,0x00000000,Shader.TileMode.CLAMP);
         final Shader edge=new LinearGradient(0,0,86,151,new int[]{0xf0ffffff,0x98ffffff,0x24ffffff,0x59ffffff},
             new float[]{0,.33f,.8f,1},Shader.TileMode.CLAMP);
-        final Shader rim=new LinearGradient(0,0,0,148,0x55ffffff,0x14ffffff,Shader.TileMode.CLAMP);
         final Shader slate=new LinearGradient(45,0,115,148,0xdb343a42,0xf2161a21,Shader.TileMode.CLAMP);
-        final Shader library=new LinearGradient(25,0,155,150,new int[]{0xff89b8ec,0xff4769a5,0xff182f61},null,Shader.TileMode.CLAMP);
-        final Shader pane=new LinearGradient(90,40,105,119,0xffffffff,0xffdaedff,Shader.TileMode.CLAMP);
-        void drawLibrary(Canvas c,Paint p,boolean on){
-            // A single stack of translucent panes at three depths.
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x70c3dfff);c.drawRoundRect(96,29,156,68,9,9,p);
-            p.setColor(0x45233b62);c.drawRoundRect(89,38,163,81,10,10,p);
-            p.setColor(0xc2cee7ff);c.drawRoundRect(89,40,163,83,10,10,p);
-            p.setColor(0x39203359);c.drawRoundRect(81,55,171,120,12,12,p);
-            p.setColor(Color.WHITE);p.setShader(pane);c.drawRoundRect(81,53,171,115,12,12,p);p.setShader(null);
-            p.setColor(0xff44679e);
-            for(int i=0;i<4;i++){
-                int x=108+20*(i%2),y=66+20*(i/2);
-                c.drawRoundRect(x,y,x+16,y+16,4,4,p);
-            }
-        }
     }
 
     // Built on first use only. One view, drawn in a single pass; driven by the D-pad.
@@ -1497,6 +1546,8 @@ public final class Home extends Activity {
         String heading="",note="";
         AppMenu(){
             super(Home.this);setVisibility(GONE);
+            setOnClickListener(v->choose(selected));
+            setFocusable(false);
             ink.setTextAlign(Paint.Align.CENTER);ink.setTypeface(UiFont.medium(Home.this));
         }
         void show(Library.Tile t,int at,boolean h,String[] o,String n){
@@ -1513,36 +1564,39 @@ public final class Home extends Activity {
         }
         float top(){return 540-(150+76*options.length)/2f;}
         @Override protected void onDraw(Canvas c){
-            c.drawColor(0x99030a16);
+            c.drawColor(0x38080a10);
             c.save();c.scale(scale,scale);
             float x=680,w=560,y=top(),h=150+76*options.length;
-            p.setStyle(Paint.Style.FILL);p.setColor(0xf2142338);c.drawRoundRect(x,y,x+w,y+h,28,28,p);
-            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x33ffffff);c.drawRoundRect(x+1,y+1,x+w-1,y+h-1,27,27,p);
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff7de4c1);c.drawRoundRect(936,y+80,984,y+84,2,2,p);
-            ink.setTextSize(34);ink.setColor(0xfff8faff);c.drawText(heading,960,y+60,ink);
-            ink.setTextSize(22);ink.setColor(0xffaab6c8);c.drawText(note,960,y+114,ink);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xe8f5f8ff);c.drawRoundRect(x,y,x+w,y+h,28,28,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(0x352e4367);c.drawRoundRect(936,y+80,984,y+84,2,2,p);
+            ink.setTextSize(34);ink.setColor(0xff18202d);c.drawText(heading,960,y+60,ink);
+            ink.setTextSize(22);ink.setColor(0xff454e60);c.drawText(note,960,y+114,ink);
             ink.setTextSize(28);
             for(int i=0;i<options.length;i++){
                 float oy=y+130+76*i;
-                if(i==selected){p.setColor(0xfff6faff);c.drawRoundRect(x+28,oy,x+w-28,oy+62,31,31,p);}
-                ink.setColor(i==selected?0xff1b293c:0xffe8eef7);
+                if(i==selected){p.setColor(0xffffffff);c.drawRoundRect(x+28,oy,x+w-28,oy+62,18,18,p);}
+                ink.setColor(i==selected?0xff111925:0xff3b4658);
                 c.drawText(options[i],960,oy+41,ink);
             }
             c.restore();
         }
+        @Override public boolean performClick(){
+            return open && super.performClick();
+        }
         @Override public boolean onTouchEvent(MotionEvent e){
+            if(!open)return false;
             if(e.getAction()!=MotionEvent.ACTION_UP)return true;
             float xx=e.getX()/scale,yy=e.getY()/scale,y=top();
             int i=(int)Math.floor((yy-y-130)/76);
             if(xx<680 || xx>1240 || i<0 || i>=options.length){if(xx<680 || xx>1240 || yy<y || yy>y+150+76*options.length)close();return true;}
-            selected=i;choose(i);return true;
+            selected=i;performClick();return true;
         }
     }
     private final class ToolButton extends View{
         final int glyph; final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path symbol=new Path();
         final android.graphics.CornerPathEffect rounded=new android.graphics.CornerPathEffect(3f);
-        final TextView label=text(22,0xffffffff,true,Gravity.CENTER);
+        final TextView label=text(26,0xffffffff,true,Gravity.CENTER);
         ToolButton(int n){
             super(Home.this);glyph=n;setDefaultFocusHighlightEnabled(false);
             if(n==4){
@@ -1593,19 +1647,15 @@ public final class Home extends Activity {
             c.restore();
         }
     }
-    /** The first row lives on a static, tinted shelf. DPAD changes only redraw the
-     * two affected cards. Shaders are built once, no animator or backdrop capture. */
     private final class Atmosphere extends View{
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG|Paint.FILTER_BITMAP_FLAG);
         final RectF bounds=new RectF();
-        final Shader glass=new LinearGradient(0,775,0,986,
-            new int[]{0x2e1c2235,0x46101a28,0x48091422},null,Shader.TileMode.CLAMP);
-        final Shader rim=new LinearGradient(0,775,0,986,
-            new int[]{0x39ffffff,0x0bffffff,0x12ffffff},null,Shader.TileMode.CLAMP);
+        final Shader glass=new LinearGradient(96,TvTheme.SHELF_Y,950,TvTheme.SHELF_END+260,
+            new int[]{0x49ffffff,0x26f4f9ff,0x1bedf6ff},null,Shader.TileMode.CLAMP);
         Shader shade,base,haze;
         int shelf;
         Atmosphere(){super(Home.this);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
-        void dockCount(int n){if(n!=shelf){shelf=n;invalidate();}}
+        void dockCount(int n){if(n!=shelf){shelf=n;rail.invalidate();}}
         void tint(Bitmap b){
             if(b==null){haze=null;return;}
             Matrix m=new Matrix();m.setScale(1920f/b.getWidth(),1080f/b.getHeight());
@@ -1614,30 +1664,34 @@ public final class Home extends Activity {
         }
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
             bounds.set(0,0,w,h);
-            shade=new LinearGradient(0,0,0,h,new int[]{0x53030a16,0x0a030a16,0x00030a16,0x33030a16,0xa507101d},
-                new float[]{0,.22f,.51f,.77f,1},Shader.TileMode.CLAMP);
-            base=new LinearGradient(0,0,w,h,new int[]{0xff18314b,0xff0b1425,0xff101527},new float[]{0,.6f,1},Shader.TileMode.CLAMP);
+            base=TvTheme.background(w,h);
+            shade=new LinearGradient(0,0,0,h,new int[]{0x280b0d12,0x080b0d12,0x00000000,0x08000000,0x30141824},
+                new float[]{0,.25f,.48f,.68f,1},Shader.TileMode.CLAMP);
         }
         private void shelf(Canvas c){
-            float left=960-shelf*SLOT/2f-12,right=1920-left;
-            if(haze!=null){
-                p.setColor(0x80ffffff);p.setShader(haze);
-                c.drawRoundRect(left,775,right,987,43,43,p);
-            }
-            p.setColor(0xffffffff);p.setShader(glass);
-            c.drawRoundRect(left,775,right,987,43,43,p);
-            p.setShader(rim);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.3f);
-            c.drawRoundRect(left+1,776,right-1,986,42,42,p);
+            float x=960-shelf*mainSlot()/2f-24,w=1920-2*x,y=TvTheme.SHELF_Y,h=TvTheme.SHELF_H,r=TvTheme.SHELF_R;
             p.setShader(null);p.setStyle(Paint.Style.FILL);
+            for(int i=6;i>0;i--){
+                float d=i*3;
+                p.setColor(0x09000000);c.drawRoundRect(x-d,y-d+10,x+w+d,y+h+d+10,r+d,r+d,p);
+            }
+            if(haze!=null){
+                p.setColor(0xabffffff);p.setShader(haze);c.drawRoundRect(x,y,x+w,y+h,r,r,p);
+            }
+            p.setColor(Color.WHITE);p.setShader(glass);c.drawRoundRect(x,y,x+w,y+h,r,r,p);p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            for(int i=5;i>0;i--){
+                p.setColor(i==1?0x25ffffff:0x06f4faff);p.setStrokeWidth(i*2);
+                c.drawRoundRect(x+i,y+i,x+w-i,y+h-i,r-i,r-i,p);
+            }
+            p.setStyle(Paint.Style.FILL);
         }
         @Override protected void onDraw(Canvas c){
-            p.setColor(0xffffffff);p.setShader(null);
-            if(wallpaper!=null && (flight==null || !flight.motion))c.drawBitmap(wallpaper,null,bounds,p);
-            p.setShader(wallpaper==null?base:shade);c.drawRect(bounds,p);p.setShader(null);
-            if(page>0){c.drawColor(0x89060914);return;}
-            c.save();c.scale(scale,scale);
-            if(shelf>0)shelf(c);
-            c.restore();
+            p.setColor(Color.WHITE);p.setShader(null);
+            boolean motion=flight!=null && flight.motion;
+            if(!motion){p.setShader(base);c.drawRect(bounds,p);p.setShader(null);}
+            if(!motion && wallpaper!=null)c.drawBitmap(wallpaper,null,bounds,p);
+            if(motion || wallpaper!=null){p.setShader(shade);c.drawRect(bounds,p);p.setShader(null);}
         }
     }
 }

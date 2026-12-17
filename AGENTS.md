@@ -1,16 +1,25 @@
 # 给智能体的海信 Vidda C3S 部署手册
 
-**社区版 v1.1.0 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.1.0) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
+**社区版 v1.2.0 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.2.0) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
 
 收到仓库链接后，先通读本页，包括第 10 节恢复步骤。目标是交付一套遥控器可用、能回到同一主页、保留原有视频播放能力的轻桌面。电脑只在部署或维护时使用。日常使用无需常开电脑。
 
-**机主要求自定义时先查对应指南**
+## 先判断是升级还是初装
+
+**收到仓库链接与升级要求后，直接按[自动升级](docs/Upgrade.md)处理。** 先查最新正式版和目标上的三个包。机主已指定且已授权的设备、已明确的升级目标、已保存的设置不用再问。只问无法从现场核实的必要信息。不要把首次安装问卷发给老用户。
+
+- **已装三包**　按第 0 节核对空闲与授权。用最新正式版的 `tools/deploy.py -s "$TARGET" upgrade` 预演，已获升级授权则加 `--apply` 自动校验、覆盖和复核。已有最新版直接跳过。保留原记录，不卸载、不清数据。完成后进入第 7 节验收。
+- **开机标记和风景时钟**　`inspect` 会检查 HOME 角色、解析组件和 `persist.vt.use_home_pkg`。角色和开机标记均指向 `tv.c3s.guide.home`、组件为 `.Home` 时直接沿用，跳过第 6 节写入。用户已要求开机进轻桌面且角色、解析都已正确，只有标记为空时，升级命令加 `--ensure-boot` 可记录原值并补齐。遇到其他已选主屏或非空冲突值，保留现状。解锁前的风景时钟和解锁后的过渡由桌面自动处理，无需另装锁屏、开启无障碍或另问是否启用。
+- **初装或缺包**　按第 1 至 6 节逐项核实。若用户已要求默认开机进轻桌面，完成试开后按第 6 节同时配置主屏与开机标记。不要让用户重复确认同一目标。系统授权弹窗交给机主。
+- **主动问一次壁纸**　基础部署或升级完成后，如果用户尚未明确选择并且没有自选壁纸，按第 7.2 节主动询问是否加载 Mac 同款 4K 洛杉矶夜景。拒绝或没有回答都保留当前场景，不影响基础升级。不要每次检查都问。安装包、投影仪和电脑均不需要常驻更新进程。
+
+**可选功能入口**
 
 | 目标 | 素材或设置入口 | 实际配置 |
 | --- | --- | --- |
 | 统一图标 | [常用应用包名和固定图源](docs/Icons.md#常用图标对照)，或使用机主制作的本地图片 | [逐图导入](docs/Icons.md#本机导入)，菜单选择「读取自选图标」，见第 7.1 节 |
-| 航拍屏保 | [自摄或已获准的航拍素材](docs/Wallpaper.md#选择航拍素材) | 第 7.2 节按本地文件安装。没有选定视频时保留原创极光 |
-| 时钟与中文字体 | [五档字重与开源字体](docs/Launcher.md#天气和时钟) | 天气聚焦时按左键，按第 7.1 节预览保存，无需下载系统字体 |
+| 航拍屏保 | [Mac 洛杉矶夜景 4K](docs/Wallpaper.md#mac-la) 或[用户自选视频](docs/Wallpaper.md#选择航拍素材) | 第 7.2 节主动询问，选中后再导入，默认保留原创极光 |
+| 时钟与中文字体 | [五档字重、字号与开源字体](docs/Launcher.md#天气和时钟) | 天气聚焦时按左键，按第 7.1 节预览保存，无需下载系统字体 |
 | 直播 | [机主有权使用的清单](docs/Live.md#选择频道来源) | 第 7.5 节本地导入。没有清单时留空或保留原频道 |
 
 部署包不含第三方图标合集、外部航拍视频或直播源。只在机主明确要求时获取选定素材，先核对使用条件，留在仓库外供本机使用。不要向社区再分发这些素材。
@@ -35,7 +44,7 @@
 
 ## 1. 固定版本和运行环境
 
-1. 获取 v1.1.0 的[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.1.0/c3s-guide-1.1.0-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.1.0.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
+1. 获取 v1.2.0 的[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.2.0/c3s-guide-1.2.0-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.2.0.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
 2. 以下命令适用于同一个 POSIX shell 终端。需要 Python 3.9 或更高版本，标准库即可。Windows 可用 `py -3`，把 `read -r IP` 等输入改为 PowerShell 的 `$IP = Read-Host` 等效语法，保留引号和路径权限。命令分开发起的智能体须在本机保留变量，不能假定不同工具进程共享 shell。
 3. 从 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 取得本机对应的 adb，将解压后的目录加入 PATH。尚未装 adb 时，下一节仍能请求打开设置页。安装预编译版无需 Java、Gradle、开发者私钥或 GitHub 登录。
 
@@ -49,7 +58,7 @@ python3 tools/vidda_lite.py --help
 python3 -c 'import sys; sys.path.insert(0,"tools"); import deploy as d; print(d.VERSION,d.VERSION_CODE,len(d.manifest()),sorted(d.HISTORY)); d.known_updates()'
 ```
 
-**通过条件**　能看到帮助，最后一条正常结束并显示 `1.1.0 10100 3` 和 `1.0.0`、`1.0.1`、`1.0.2`。缺文件、历史清单不符或版本不一致时重新取得同一发行版，不能编辑摘要放行。
+**通过条件**　能看到帮助，最后一条正常结束并显示 `1.2.0 10200 3` 和 `1.0.0`、`1.0.1`、`1.0.2`、`1.1.0`。缺文件、历史清单不符或版本不一致时重新取得同一发行版，不能编辑摘要放行。
 
 ## 2. 从未授权设备开始连接
 
@@ -153,19 +162,19 @@ python3 tools/deploy.py fetch
 python3 tools/deploy.py -s "$TARGET" install
 ```
 
-**通过条件**　三个文件均有 `SHA-256 OK`，再看预演的三个包。与[本版清单](release/1.1.0/manifest.json)和[校验值](release/1.1.0/SHA256SUMS)一致才继续。使用可信发行来源的清单。工具检查完整签名文件的摘要和清单内的证书标识，Android 在安装时验证签名。电脑已安装 Android Build-Tools 时，可[直接复核三个签名证书](docs/Build.md#核验-v110)。
+**通过条件**　三个文件均有 `SHA-256 OK`，再看预演的三个包。与[本版清单](release/1.2.0/manifest.json)和[校验值](release/1.2.0/SHA256SUMS)一致才继续。使用可信发行来源的清单。工具检查完整签名文件的摘要和清单内的证书标识，Android 在安装时验证签名。电脑已安装 Android Build-Tools 时，可[直接复核三个签名证书](docs/Build.md#核验-v120)。
 
 - 离线部署包默认读根目录 `apks/`。该目录存在时不会联网补包。目录或文件缺失、文件被改动时停止，重新获取完整的可信离线包。
-- 普通源码包默认用 `~/.cache/vidda-c3s-guide/1.1.0/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.1.0)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
+- 普通源码包默认用 `~/.cache/vidda-c3s-guide/1.2.0/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.2.0)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
 
 | 预演标识 | 含义 |
 | --- | --- |
 | `INSTALL` | 为用户 0 新增。本轮恢复时可选择删除 |
-| `KEEP` | 已是签名包摘要完全匹配的 v1.1.0，保留 |
+| `KEEP` | 已是签名包摘要完全匹配的 v1.2.0，保留 |
 | `UPDATE` | 已安装支持升级的社区版。覆盖安装，保留数据。按原有软件处理，恢复不会降级或删除 |
 | `STOP` 或意外变化 | 不写入。核实缓存、设备、现有 APK、清单、播放与权限 |
 
-**升级分支**　仅接受 v1.0.0、v1.0.1、v1.0.2 的已发布原包。工具核对历史清单摘要、社区证书标识、包名和完整的已签名 APK 摘要。自编译、禁用、残留、拆分、未知或更高版本不能强行覆盖。不要擅自卸载、清数据、降级，或自行运行批量 `adb install -r`。首次安装前的原厂主屏记录要另存。如果机主原本就在用轻桌面，本轮保存的原主屏就是轻桌面。
+**升级分支**　仅接受 v1.0.0、v1.0.1、v1.0.2、v1.1.0 的已发布原包。工具核对历史清单摘要、社区证书标识、包名和完整的已签名 APK 摘要。自编译、禁用、残留、拆分、未知或更高版本不能强行覆盖。不要擅自卸载、清数据、降级，或自行运行批量 `adb install -r`。首次安装前的原厂主屏记录要另存。如果机主原本就在用轻桌面，本轮保存的原主屏就是轻桌面。
 
 ## 5. 安装、验包和试开
 
@@ -209,11 +218,11 @@ adb -s "$TARGET" shell getprop persist.vt.use_home_pkg
 
 | 从哪里开始 | 怎么按 | 应看到什么 |
 | --- | --- | --- |
-| 轻桌面首排 | 左右移焦，下键打开应用库，再按返回 | 焦点清楚，能从更多应用回到首排，首排最多 6 张卡片。已固定 5 个应用时，检查「应用库」快捷入口。按下沿同一列展开，按确定从第一列开始。若没有剩余应用，跳过应用库检查 |
+| 轻桌面首排 | 左右移焦，移至最右按下再按上 | 有六个可用应用且首次配置时排满六格。保留旧排序与用户保存的数量，首排不显示名称和多余卡片。上下连续滑动，回到同一列。没有剩余应用可跳过下排检查 |
 | 首排至少两张卡片 | 长按确定拿起，左右换位，用返回取消。获准保存时再移动并按确定放下 | 取消后恢复原顺序。保存可跨重开保留，最后恢复机主想要的排列 |
-| 首排卡片和应用库卡片 | 分别按菜单查看「从主界面移除」和「添加到主界面」，用返回取消 | 这两项只管理入口。需要实际添加时先留空位，不能因卡片满了就卸载应用 |
+| 首排与下排卡片 | 分别按菜单查看「从主界面移除」和「添加到主界面」，用返回取消 | 只管理入口。需要实际添加时先留空位，不能因卡片满了就卸载应用 |
 | 首张卡片上方的天气 | 向上移焦到天气，按确定。已有预报时先展开，再按确定更换 | 在地区页按返回取消。测试取消时不要按确定进入单一地点分组，那会直接保存。首次由机主选择城市、按网络估算或关闭。天气无独立图标 |
-| 焦点在天气上 | 按左键进「时钟字体」，左右预览五档，确定保存或返回取消 | 默认中等。取消恢复原字重，焦点回天气，按下回首排 |
+| 焦点在天气上 | 按左进入字体面板，上下切换字重和字号，左右预览各五档，确定保存或返回取消 | 天气聚焦仅放大，背景透明，取消恢复两个原值，按下回首排 |
 
 **可选的替代图标**
 
@@ -238,23 +247,19 @@ python3 tools/icons.py -s "$TARGET" verify --state "$ICON_STATE"
 
 默认内置**原创 1080p 极光、雪山和湖面，20 秒静音循环**。无需下载素材、安装服务或授予无障碍权限。详见[壁纸与屏保](docs/Wallpaper.md)。
 
-1. 收起菜单、天气和移动状态，回到首排任意卡片。松开上一次按键，等焦点稳定半秒。短按一次返回，首帧就绪后应进入全屏屏保。
+1. 收起菜单、预报和编辑状态。在应用、天气或右上角工具各短按一次返回，每次都应在首帧就绪后进入全屏，无播放控件。每次测试之间先唤醒。
 2. 按一次确定，仅唤醒桌面，焦点仍在原卡片。第二次确定才打开应用。若第一次就启动应用，记录异常，不要用连续按键掩盖。
 3. 打开「开屏助手」页面查看「自动屏保」开关。开启时在首页空闲约 45 秒开始动态背景，累计约 60 秒后进入全屏。关闭后手动返回仍可进入屏保。检查离开桌面后，视频应用能正常出画、出声。
 4. 无动态画面时检查是否停在首排、桌面有焦点、系统未休眠、没有其他媒体输出。若仍只见静态背景，记录实际现象，保留可用静态桌面。不要为屏保强改系统休眠或后台策略。
 
-**可选自定义**　只在机主要求更换且拥有素材使用权时执行。先至少打开一次桌面，退出屏保并停播。本机需有带 libx264 的 FFmpeg 和 ffprobe。文件须为本地 MP4、M4V 或 MOV，不能传 URL。航拍可从[素材入口](docs/Wallpaper.md#选择航拍素材)选片，核对许可后保存到本地。不要复制别人电脑上的壁纸。首行输入应在本机完成。
+**主动询问 Mac 同款航拍。** 若已明确选择、拒绝过或已有自选场景，沿用原选择。否则在交付前问一次，等待回答期间可以继续其他验收。
 
-```sh
-printf '本地视频绝对路径 > '
-read -r VIDEO
-WALL="$PRIVATE/wallpaper.json"
-python3 tools/wallpaper.py -s "$TARGET" install --video "$VIDEO" --state "$WALL"
-python3 tools/wallpaper.py -s "$TARGET" install --video "$VIDEO" --state "$WALL" --apply
-python3 tools/wallpaper.py -s "$TARGET" verify --state "$WALL"
-```
+> 要把内置极光换成 Mac 同款的洛杉矶 4K 夜景吗？可选保留极光、只用本机已有的同款，或本机没有时允许从 Apple 下载约 560 MB。导入后约占投影仪 500 MB，可以恢复。请只选有权在这台设备上使用的素材。
 
-预演通过才应用。两份文件 SHA-256 均匹配后，等桌面重新加载，重复上一组手动和闲置验收。碰到已有文件或传输中断，保留记录，不能覆盖、盲删或为了刷新而强停主屏。
+- 保留或未答复时，不查个人文件、不下载、不改壁纸。用户已明确同意使用本机同款时，按[同款原片与导入命令](docs/Wallpaper.md#mac-la)执行 `--mac-la` 预演。确认通过再加 `--apply`。
+- 只有已同意联网取片才附加 `--allow-download`。优先复用匹配的本机文件。不要把原片传给云端智能体、转存镜像或提交到项目。用户另选其他片源时，按[通用兼容模式](docs/Wallpaper.md#local)操作。
+- 用独立的 `WALL="$PRIVATE/wallpaper.json"` 记录核对两份文件。打开开屏助手再返回，看到夜景后按返回进入全屏。运行 `python3 tools/wallpaper.py -s "$TARGET" check-4k --state "$WALL"`，核对视频与缓冲区均为 3840×2160。只看到静帧或只核对文件时不能报告 4K 播放已通过。按确定唤醒，复核焦点和后续播放。
+- 失败时先保留原记录及用户文件，按第 10.2 节恢复。不要为了刷新而强停主屏、强改分辨率或重启。
 
 ### 7.3 原生影视和返回路径
 
@@ -409,11 +414,11 @@ python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --remove-new --app
 
 | 交付项 | 需要报告的内容 |
 | --- | --- |
-| 对象与安装 | 机型、系统版本、v1.1.0 三包各自新增、保留或升级，摘要验证结果 |
+| 对象与安装 | 机型、系统版本、v1.2.0 三包各自新增、保留或升级，摘要验证结果 |
 | 主页与启动 | 角色、解析、属性、信号源、实体按键、重启观察和约三分钟复查分别是否通过 |
-| 实际使用 | 应用库、调序、图标、菜单、天气、时钟、手动和自动屏保、声音画面、影视分类、退出、助手及直播是否通过 |
+| 实际使用 | 六格滑动、调序、图标、菜单、天气、时钟、手动和自动屏保、是否选择 4K 航拍与实际核验结果、影视分类、退出、助手及直播 |
 | 系统和恢复 | 各档实际改动数量、功能回归、保留项、未验证项，以及对应第 10 节的恢复方法。仅报告脱敏结果 |
 
 ## English handoff
 
-Use the v1.1.0 offline ZIP or matching source and APKs. When the bundled `apks/` directory exists, `fetch` checks all three files locally without downloading anything. Follow the numbered sections with one owner-authorized local target. The optional LAN remote only requests the native settings screen. The owner handles all prompts. Verify the three signed APKs and test the preview before changing HOME. Check the actual startup input, role, resolved activity, boot property and observed restart separately. Preserve the stock video host. Accessibility, playlist import, [alternative icons](docs/Icons.md), custom media, system tuning and reboot are separate choices. Keep private journals locally. Restore in reverse order. Never delete pre-existing apps or downgrade an upgrade.
+For an authorized upgrade, follow [the upgrade path](docs/Upgrade.md) first. Reuse confirmed HOME and boot routing. The startup clock is automatic. Ask once before loading the [optional Mac aerial](docs/Wallpaper.md#mac-la). Use the v1.2.0 offline ZIP or matching source and APKs. When the bundled `apks/` directory exists, `fetch` checks all three files locally without downloading anything. Follow the numbered sections with one owner-authorized local target. The optional LAN remote only requests the native settings screen. The owner handles all prompts. Verify the three signed APKs and test the preview before changing HOME. Check the actual startup input, role, resolved activity, boot property and observed restart separately. Preserve the stock video host. Accessibility, playlist import, [alternative icons](docs/Icons.md), custom media, system tuning and reboot are separate choices. Keep private journals locally. Restore in reverse order. Never delete pre-existing apps or downgrade an upgrade.

@@ -11,6 +11,12 @@
 | 播放器 | AndroidX、Media3、Guava、Kotlin 等组件的说明见 [NOTICE](live/app/src/main/assets/NOTICE.txt) 和 [Apache 2.0](live/app/src/main/assets/Apache-2.0.txt)。播放器仅使用导入的清单及该清单指向的服务 |
 | 应用名称与商标 | 仅用于识别兼容对象，归各自权利人所有。本项目由社区独立维护 |
 
+## 可选的 Mac 航拍
+
+[导入说明](docs/Wallpaper.md#mac-la)提供公开目录中的素材编号、来源和校验值。Apple 素材不属于项目 MIT 许可。项目不托管、不镜像、不打包原片、预览图或转换结果。请自行核对适用的 [Apple 许可条款](https://www.apple.com/legal/sla/) 和目标用途。使用者只应选择有权使用的文件。
+
+只有用户同意并且在电脑上使用 `--mac-la --allow-download --apply`、没有找到可用的本地原片时，壁纸工具才会连接 `sylvan.apple.com`。该服务可见网络请求来源。自选静帧与视频留在用户设备，临时下载文件处理完即清理。轻桌面本身仍不申请网络权限。
+
 ## 隐私边界
 
 - 轻桌面没有联网权限，不上传按键、屏幕或应用清单。可选无障碍权限具有读取窗口和截图能力。规则在本机执行，识别图像只在内存中处理。偏好、天气缓存与操作计数会保存在本机。

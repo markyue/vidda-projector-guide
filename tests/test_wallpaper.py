@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import deploy
 import vidda_lite as base
 import wallpaper as w
+import mac_aerial as mac
 
 
 class Device(w.Target):
@@ -30,6 +31,8 @@ class Device(w.Target):
         self.folder.mkdir(parents=True)
         self.root = directory
         self.interrupt = None
+        self.available = 1024 * 1024
+        self.metrics = "C3S-AERIAL source=1 state=saver video=3840x2160 buffer=3840x2160 scene=custom"
         self.sent = []
         self._prefix = [sys.executable, "-c",
                         "import os, sys; os.chdir(sys.argv[1]); "
@@ -53,6 +56,11 @@ class Device(w.Target):
             return "package:/data/app/~~ABC=/test/base.apk"
         if cmd == ("sha256sum", "/data/app/~~ABC=/test/base.apk"):
             return self.apk + "  base.apk"
+        if cmd == (f"{w.GUARD} && df -k {w.DIR}",):
+            return "Filesystem 1K-blocks Used Available Use% Mounted on\n" + \
+                   f"/synthetic 2000000 500000 {self.available} 25% /storage"
+        if cmd == (f"dumpsys activity {w.HOME}/.Home | grep '^C3S-AERIAL '",):
+            return self.metrics
         assert len(cmd) == 1 and cmd[0].startswith(w.GUARD)
         assert not any(s in cmd[0] for s in ("mkdir", "force-stop", "am start", "reboot"))
         line = cmd[0].replace("/sdcard/", "./sdcard/")
@@ -91,10 +99,10 @@ class WallpaperTests(unittest.TestCase):
             hook.start()
             self.addCleanup(hook.stop)
 
-    def run_cli(self, cmd, apply=False, fail=False):
+    def run_cli(self, cmd, apply=False, fail=False, extra=None):
         args = ["-s", "synthetic-transport", cmd, "--state", str(self.state)]
         if cmd == "install":
-            args += ["--video", str(self.root / "private.mov")]
+            args += extra if extra is not None else ["--video", str(self.root / "private.mov")]
         if apply:
             args.append("--apply")
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
@@ -125,6 +133,68 @@ class WallpaperTests(unittest.TestCase):
         # An old completed record cannot remove a later import of the same bytes.
         (self.folder / w.MOVIE).write_bytes(b"binary\x00\n\r\xff" + w.MOVIE.encode())
         self.run_cli("restore", apply=True, fail=True)
+
+    def test_mac_previews_never_download_even_with_permission(self):
+        with patch.object(mac, "candidates", return_value=()), patch.object(mac.shutil, "which", return_value=True), \
+                patch.object(mac, "fetch") as fetch, patch.object(w, "encode_mac") as encode:
+            self.run_cli("install", extra=["--mac-la"], fail=True)
+            self.run_cli("install", extra=["--mac-la", "--allow-download"])
+            self.run_cli("install", extra=["--mac-la"], apply=True, fail=True)
+            self.run_cli("install", extra=["--allow-download"], apply=True, fail=True)
+            self.run_cli("install", extra=[], apply=True, fail=True)
+            self.run_cli("install", extra=["--video", "bad.mov", "--mac-la", "--allow-download"], fail=True)
+            fetch.assert_not_called()
+            encode.assert_not_called()
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.device.sent)
+
+    def test_mac_no_download_when_occupied_active_or_low_disk(self):
+        with patch.object(mac, "fetch") as fetch, patch.object(mac, "locate", return_value=None):
+            flags = ["--mac-la", "--allow-download"]
+            self.device.available = 8
+            self.run_cli("install", extra=flags, apply=True, fail=True)
+            self.device.available = 1024 * 1024
+            self.device.media += "\nPlaybackState {state=3}"
+            self.run_cli("install", extra=flags, apply=True, fail=True)
+            self.device.media = "MediaSessionService"
+            (self.folder / w.STILL).write_bytes(b"owned")
+            self.run_cli("install", extra=flags, apply=True, fail=True)
+            self.assertEqual((self.folder / w.STILL).read_bytes(), b"owned")
+            fetch.assert_not_called()
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.device.sent)
+
+    def test_mac_local_verify_status_and_restore(self):
+        def remux(src, file, *args):
+            self.assertEqual(src, self.root / "native.mov")
+            file.write_bytes(b"test-movie")
+
+        with patch.object(mac, "preflight", return_value=self.root / "native.mov"), \
+                patch.object(mac, "fetch") as fetch, patch.object(mac, "remux", side_effect=remux), \
+                patch.object(w, "poster", side_effect=lambda _, f:f.write_bytes(b"test-image")):
+            self.run_cli("install", extra=["--mac-la", "--allow-download"], apply=True)
+            fetch.assert_not_called()
+        self.assertEqual(self.device.sent, list(w.NAMES))
+        self.run_cli("verify")
+        self.run_cli("check-4k")
+        good = self.device.metrics
+        for bad in ["", good.replace("saver", "still"), good.replace("custom", "bundled"),
+                    good.replace("buffer=3840x2160", "buffer=1920x1080"),
+                    good.replace("video=3840x2160", "video=1920x1080"), good+"\n"+good]:
+            self.device.metrics = bad
+            self.run_cli("check-4k", fail=True)
+        self.run_cli("restore", apply=True)
+        self.assertFalse(list(self.folder.iterdir()))
+        self.device.metrics = good
+        self.run_cli("check-4k", fail=True)
+
+    def test_mac_conversion_error_before_record_or_send(self):
+        with patch.object(mac, "preflight", return_value=None), \
+                patch.object(mac, "fetch", side_effect=w.Refused("Synthetic download failure.")) as request:
+            self.run_cli("install", apply=True, fail=True, extra=["--mac-la", "--allow-download"])
+            request.assert_called_once()
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.device.sent)
 
     def test_changed_video_blocks_removal_of_both_files(self):
         self.run_cli("install", apply=True)

@@ -17,6 +17,18 @@ final class Wallpaper {
     private Wallpaper(Bitmap still,File movie,boolean bundled){
         this.still=still;this.movie=movie;this.bundled=bundled;
     }
+    // Only the app's two known files. Run on the background worker when
+    // returning to Home. Never poll, keep a service, or re-decode an unchanged JPEG.
+    static long[] revision(Context app){
+        try{
+            File dir=app.getExternalFilesDir(null);
+            if(dir!=null){
+                File poster=new File(dir,STILL), movie=new File(dir,MOVIE);
+                return new long[]{poster.length(),poster.lastModified(),movie.length(),movie.lastModified()};
+            }
+        }catch(RuntimeException unavailable){/* Use the built-in scene until storage returns. */}
+        return new long[0];
+    }
     static Wallpaper load(Context app,Bitmap fallback){
         try{
             File dir=app.getExternalFilesDir(null);
