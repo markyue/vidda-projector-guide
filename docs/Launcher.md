@@ -116,6 +116,8 @@
 
 助手关闭、窗口无法确认、固件更换入口或用户已进入其他页面时，原厂应用自行处理返回。若停在厂商首页，可按实体主页键，并按[主屏与开机核验](Install.md#开机直接进轻桌面)复查。遇到账户、支付或授权界面，请由机主处理。
 
+**已 root 设备的可选做法（非默认）**　如果设备已由机主自行取得 root，可以只禁用 `com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity` 一个组件（`pm enable` 可恢复）：原厂 `gotoLauncher()` 因 `getLaunchIntentForPackage()` 返回 null 而失效，冷启分类或原厂直启播放时不再弹出厂商桌面，无需依赖上面的分类重试或任何过渡遮盖。实测与直启载荷见 [Rooted.md](Rooted.md)。仅面向已 root 机主，不属于默认部署步骤；本仓库不提供 root 获取方法。
+
 ## 开机、主页与应用退出分别验收
 
 默认桌面、`persist.vt.use_home_pkg` 固件标记和首次开机过渡是三件事。前两项已正确时直接复用，过渡由桌面自动显示。[升级工具](Upgrade.md#开机标记和风景时钟)会报告检查结果。
