@@ -134,7 +134,7 @@ final class ExitAgent {
                        !q.pkg.contentEquals(String.valueOf(current.getPackageName())) ||
                        !current.isVisibleToUser() || now()-first>=600)return;
                     if(live(q) && hit.button.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
-                        accepted++;owner.recordExit();
+                        accepted++;owner.recordExit();reap(q.pkg);
                     }else clickMiss++;
                     return;
                 }
@@ -145,6 +145,16 @@ final class ExitAgent {
             }catch(RuntimeException unavailable){errors++;}
             finally{if(!again){prior=null;main.post(()->gate.finish(q));}}
         }
+    }
+    /** 自动点掉退出后延迟清理该 App 的后台进程。 */
+    private void reap(final String pkg){
+        main.postDelayed(()->{
+            try{
+                if(pkg==null || pkg.isEmpty() || pkg.equals(String.valueOf(owner.getPackageName())))return;
+                android.app.ActivityManager am=(android.app.ActivityManager)owner.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+                if(am!=null)am.killBackgroundProcesses(pkg);
+            }catch(RuntimeException ignored){}
+        },550);
     }
     private final class Probe implements Runnable {
         final ExitGate.Request request;
@@ -170,7 +180,7 @@ final class ExitAgent {
                     AccessibilityNodeInfo active=owner.getRootInActiveWindow(0);
                     if(now()>until || !live(request) || !ExitPanel.ready(active,request,hit))return;
                     if(live(request) && hit.button.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
-                        accepted++;owner.recordExit();
+                        accepted++;owner.recordExit();reap(request.pkg);
                     }
                     return;
                 }

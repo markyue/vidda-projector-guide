@@ -1395,6 +1395,7 @@ public final class Home extends Activity {
     }
     private void resumeNormal(){
         if(!normal || climate==null)return;
+        ensureSkipService();
         applyToggles();
         awake=true;SkipService.stopWatching();SkipService.endRoute();
         routeBootLive();
@@ -1405,6 +1406,19 @@ public final class Home extends Activity {
         if(hasWindowFocus())resumeFlight();
     }
     /** 从设置返回时重新读取功能开关：显隐中央搜索条、启停遥控搜索快捷键、显隐时钟天气。无会话时搜索入口自动隐藏。 */
+    /** 每次回到桌面（含开机启动、更新后重启）自愈：若用户开着「自动确认退出」，确保开屏助手无障碍服务仍在系统启用列表。 */
+    private void ensureSkipService(){
+        try{
+            boolean wanted=getSharedPreferences(SkipService.PREF,0).getBoolean(ExitAgent.OPT,false);
+            if(!wanted)return;
+            String me="tv.c3s.guide.home/tv.c3s.guide.home.SkipService";
+            String enabled=android.provider.Settings.Secure.getString(getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if(enabled!=null && enabled.contains(me))return;
+            String merged=(enabled==null||enabled.isEmpty())?me:enabled+":"+me;
+            android.provider.Settings.Secure.putString(getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,merged);
+            android.provider.Settings.Secure.putInt(getContentResolver(),android.provider.Settings.Secure.ACCESSIBILITY_ENABLED,1);
+        }catch(Exception ignored){}
+    }
     private void applyToggles(){
         boolean avail=SearchActivity.sessionAvailable(this);
         boolean box=FeatureToggles.searchBox(this) && avail, key=FeatureToggles.searchShortcut(this) && avail, clockW=FeatureToggles.clockWeather(this);
