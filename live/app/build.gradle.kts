@@ -8,13 +8,14 @@ android {
         applicationId = "tv.c3s.guide.live"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10300
-        versionName = "1.3.0"
+        versionCode = 10301
+        versionName = "1.3.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets.getByName("main").java.srcDir("../../shared")
     buildTypes {
         release {
             isMinifyEnabled = true

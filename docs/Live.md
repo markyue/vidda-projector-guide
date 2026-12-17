@@ -116,3 +116,8 @@ https://your-provider.invalid/playlist
 建议在独立测试环境中分别模拟主线路无响应、全部线路失效、更新内容损坏和网络切换。核对能否切备用线路、保留旧目录、恢复可操作状态。不要用真实用户的网络断连来制造故障。
 
 [分组结果与限制](Results.md) · [桌面入口](Launcher.md) · [返回概览](../README.md)
+
+
+## 4K 图形层
+
+在 4K 面板、1920×1080 窗口的机型上，轻直播（Android 10 / API 29 及以上）的列表、提示、设置和信息界面也进入 4K 图形层（`is4kGraphicLayer=true`）；Android 8–9 上保持原有 1080 路径。视频仍是独立的 SurfaceView，在 4K 提示层下面显示；提示层为透明时不影响视频。核对：`dumpsys activity tv.c3s.guide.live/.Main | grep QLIVE-UHD` → `factor=2 ready=1 window=1920x1080 buffer=3840x2160`。与轻桌面相同的 `uhd_canvas` extra 也适用于轻直播（每个 App 各自保存偏好）：`am start -n tv.c3s.guide.live/.Main --ez uhd_canvas true|false` 或 `--es uhd_canvas auto`。

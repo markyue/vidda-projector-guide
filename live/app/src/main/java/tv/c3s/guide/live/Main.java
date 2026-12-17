@@ -9,6 +9,7 @@ import android.os.*;
 import android.view.*;
 import android.widget.FrameLayout;
 import androidx.media3.common.VideoSize;
+import tv.c3s.guide.display.UhdStage;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -39,6 +40,7 @@ public final class Main extends Activity implements StreamEngine.Screen {
     };
     private StationStore store;
     private FrameLayout root;
+    private UhdStage uhd;
     private SurfaceView surface;
     private Board board;
     boolean loading;
@@ -66,8 +68,17 @@ public final class Main extends Activity implements StreamEngine.Screen {
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF);
         getWindow().setBackgroundDrawable(null);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-        root=new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        // The 4K plane draws the Board overlay at 3840x2160; the video
+        // SurfaceView stays a regular window layer below it. No opaque
+        // background is kept on the window: it would cover the plane.
+        uhdChoice(getIntent());
+        if(Build.VERSION.SDK_INT>=29){
+            uhd=new UhdStage(this);
+            root=uhd;
+        }else{
+            root=new FrameLayout(this);
+            root.setBackgroundColor(Color.BLACK);
+        }
         surface=new SurfaceView(this);
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         board=new Board(this);
@@ -109,8 +120,21 @@ public final class Main extends Activity implements StreamEngine.Screen {
         // Optional single-session mute for diagnostics. Never accept media URIs via intents.
         quiet=it.getBooleanExtra("tv.c3s.guide.live.SILENT",false);
     }
+    // Same adb switch as the Home app: --ez uhd_canvas true|false|auto.
+    private void uhdChoice(Intent i){
+        if(Build.VERSION.SDK_INT<29 || i==null || !i.hasExtra(UhdStage.EXTRA))return;
+        Bundle e=i.getExtras();Object raw=e==null?null:e.get(UhdStage.EXTRA);
+        if(raw instanceof String){
+            String z=((String)raw).trim().toLowerCase(Locale.ROOT);
+            if("auto".equals(z))UhdStage.choose(this,null);
+            else if("true".equals(z)||"1".equals(z)||"on".equals(z))UhdStage.choose(this,true);
+            else if("false".equals(z)||"0".equals(z)||"off".equals(z))UhdStage.choose(this,false);
+        }else if(raw instanceof Boolean)UhdStage.choose(this,(Boolean)raw);
+        else if(raw instanceof Number)UhdStage.choose(this,((Number)raw).intValue()!=0);
+    }
     @Override protected void onNewIntent(Intent it){
         super.onNewIntent(it);
+        if(Build.VERSION.SDK_INT>=29 && it!=null && it.hasExtra(UhdStage.EXTRA)){uhdChoice(it);setIntent(it);recreate();return;}
         setIntent(it);startIntent(it);cancelZap();cancelPress();offer=null;
         if(current!=null)alignList();else mode=WATCH;
         update();
@@ -443,5 +467,6 @@ public final class Main extends Activity implements StreamEngine.Screen {
                 " mode="+mode+" option="+setting+" near="+near+
                 " group="+(catalog==null?-1:catalog.shelves.indexOf(shelf))+" focus="+cursor+" changes="+changes+" overlay="+(board!=null&&board.getVisibility()==View.VISIBLE)+
                 (engine==null?" released=true":engine.counters())+(cover==null?"":cover.counters())+(networks==null?"":networks.counters()));
+        writer.println(prefix+"QLIVE-UHD "+(Build.VERSION.SDK_INT>=29 && uhd!=null?uhd.state():"off"));
     }
 }

@@ -30,6 +30,7 @@
 | --- | --- |
 | 轻桌面、天气详情、时钟面板、菜单、欢迎/预览叠层 | 是 |
 | 影视直达、开屏助手、选城 | 是 |
+| 轻直播的界面（Board 提示层；视频仍是独立 SurfaceView；仅 Android 10+ 的轻直播） | 是 |
 | 系统设置、聚好看和其它第三方 App | 否（固件未开放全局 4K UI） |
 
 - **自动**　面板宽度至少是窗口宽度 2 倍时启用。已是 4K 窗口的设备不建层，走原有 `scale=2` 布局。用 `dumpsys activity tv.c3s.guide.home/.Home | grep C3S-UHD` 核对，应看到 `factor=2 ready=1 window=1920x1080 buffer=3840x2160`；`dumpsys SurfaceFlinger` 中对应层为 `is4kGraphicLayer=true`、`geomLayerBounds ... 3840.000000 2160.000000`。4K 层可见时显示时序的 Display Region 为 3840×2160，离开 Home 回 1920×1080。

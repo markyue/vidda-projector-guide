@@ -33,6 +33,7 @@ import android.widget.FrameLayout;
  * by the silent aerial video. SurfaceView children are left out of the
  * recording: they own their own layers.
  */
+@android.annotation.TargetApi(29)
 public final class UhdStage extends FrameLayout implements SurfaceHolder.Callback {
     public static final String EXTRA = "uhd_canvas";
     private static final String PREFS = "uhd_canvas";
@@ -216,7 +217,7 @@ public final class UhdStage extends FrameLayout implements SurfaceHolder.Callbac
     /** Width in pixels from a "3840x2160" string. */
     public static int parseWidth(String value) {
         if (value == null) return 0;
-        String s = value.trim().toLowerCase();
+        String s = value.trim().toLowerCase(java.util.Locale.ROOT);
         int x = s.indexOf('x');
         if (x < 1) x = s.indexOf('*');
         if (x < 1) return 0;
