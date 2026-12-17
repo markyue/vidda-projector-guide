@@ -4,7 +4,7 @@
 
 **新版已实装聚合搜索：一个搜索框，直达腾讯、优酷、爱奇艺/华数与芒果。**
 
-**当前公开发行包 v1.3.5**　参考机型 Vidda C3S（Android 14）　MIT 开源　默认无需 root　独立社区项目
+**当前公开发行包 v1.3.6**　参考机型 Vidda C3S（Android 14）　MIT 开源　默认无需 root　独立社区项目
 
 ![轻桌面渲染示例，使用演示应用和模拟天气](docs/home.png)
 
@@ -19,9 +19,11 @@
 - **轻直播，不内置任何源**　导入自己有权使用的 M3U、TXT 或可选 HTTPS 订阅。支持分组、收藏、返回上一台、同频道多线路切换，还能查看分辨率、实际渲染帧率、声道、估算码率与缓冲。新安装的频道列表为空。
 - **先试开，再切换**　四个同签名的社区 APK 附带发布证书、SHA-256 与离线部署包。可把仓库交给本机智能体，按手册核对机型、预演安装、试开验收；切换默认主屏前保留原主屏与开机记录，覆盖升级保留应用数据，按记录恢复。原厂影视和系统设置保留。
 
-**下载与文档**　[v1.3.5 离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) · [四个 APK](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5) · [聚合搜索说明](docs/Search.md) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)
+**下载与文档**　[v1.3.6 安装包](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.6) · [聚合搜索说明](docs/Search.md) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)
 
-**版本提示**　当前公开发行包为 v1.3.5。聚合搜索已进入[社区版主分支](https://github.com/markyue/vidda-projector-guide/tree/main/home)，已集成搜索页、中央快捷条、功能开关与遥控快捷键；[正式发行包](https://github.com/markyue/vidda-projector-guide/releases/latest)将在下一个版本中打包。会话与功能的配置方法见[聚合搜索说明](docs/Search.md)。
+**版本提示**　当前公开发行包为 **v1.3.6**，已在[社区版发行包](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.6)中包含搜索页、中央快捷条、功能开关与遥控快捷键。界面与交互还会继续优化；会话与功能的配置方法见[聚合搜索说明](docs/Search.md)。
+
+**v1.3.6 版本说明**　新增聚合搜索（腾讯/优酷/爱奇艺/华数/芒果）与中央搜索快捷条、遥控器搜索/爱心键呼出、设置页 5 个功能开关（中央搜索框、搜索热搜推荐、遥控器搜索/爱心键、电视直播优先模式、时钟与天气）；普通应用权限即可运行，不依赖 root，需自备聚好看登录会话（未配置时搜索入口自动隐藏）。界面为第一版，后续继续优化。
 
 **v1.3.5 版本说明**　v1.3.5 随包附带 `C3S-Rayn-1.3.5.apk`，首页天气跟随 RAYN。轻桌面新增设置页，可将开机进入设为轻桌面或看电视直播；「传安装包」页面新增局域网地址二维码，手机扫码即可上传 APK。卡片菜单可卸载应用；可选播放软件按需安装，只给软件，**不提供节点、订阅、接口或直播源**。
 
@@ -37,7 +39,7 @@
 
 一个新的应用内搜索入口：顶部胶囊搜索框 + 热搜/联想词 + 屏幕键盘 + 海报卡片结果，一条搜索可直达腾讯（云视听极光）、优酷（酷喵）、爱奇艺/华数（聚好看原厂详情页，简介/选集）与芒果（聚好看直启播放）。桌面视觉中央新增搜索快捷条，遥控器搜索键/爱心键可直接呼出；设置里提供中央搜索框、热搜推荐、遥控器快捷键、电视直播优先、时钟与天气等开关。运行时为普通应用权限，**不依赖 root**；需要自备有效的聚好看登录会话（`jhk_session.json` 不入库；未配置时中央搜索条与遥控搜索快捷键自动隐藏，配置方法见 [聚合搜索说明](docs/Search.md)）。
 
-聚合搜索已移植到社区版主分支 `home/`，界面与交互会在后续版本继续优化；**当前正式发行包仍为 v1.3.5，聚合搜索将在下个社区版本打包发布**。详细功能、会话配置与限制见 [聚合搜索说明](docs/Search.md)。
+聚合搜索已随社区版 **v1.3.6** 发布；界面与交互会在后续版本继续优化。详细功能、会话配置与限制见 [聚合搜索说明](docs/Search.md)。
 
 ## 把仓库链接交给智能体
 
@@ -54,7 +56,7 @@
 ## 选择安装方式
 
 - **用智能体或电脑**　解压离线部署包，进入含 `AGENTS.md` 和 `apks/` 的目录，从[部署手册](AGENTS.md)开始。包含源码、手册、四包和校验清单。准备好 Python 3.9+ 和 Android SDK Platform-Tools 后，安装过程无需访问 GitHub。支持的固件可请求打开调试设置，机主在投影端开启调试、配对并确认授权。
-- **用 U 盘**　若设备允许侧载，按下表顺序安装，再[试开与验收](docs/Install.md#不用电脑)。核对 [APK 的 SHA-256](release/1.3.5/SHA256SUMS) 和[社区签名证书](release/1.3.5/manifest.json)。四个应用使用同一发布证书。
+- **用 U 盘**　若设备允许侧载，按下表顺序安装，再[试开与验收](docs/Install.md#不用电脑)。核对 [APK 的 SHA-256](release/1.3.6/SHA256SUMS) 和[社区签名证书](release/1.3.6/manifest.json)。四个应用使用同一发布证书。
 - **从旧版升级**　部署工具可识别 v1.0.0、v1.0.1、v1.0.2、v1.1.0、v1.2.0、v1.3.0、v1.3.1 和 v1.3.2 的原始发行包。重新建立本轮记录，同时保留最早的主屏记录。覆盖升级保留应用数据，恢复本轮设置不会降级。遇到签名或摘要不一致时停止，保留原安装。
 
 | 直接下载 | 功能 | 系统要求 |
@@ -103,7 +105,7 @@ A Chinese-language launcher for the Hisense Vidda C3S on Android 14. Pin up to s
 
 **New on the community main branch:** aggregated search with hot queries, suggestions, an on-screen keyboard and poster results. One query leads to Tencent / 云视听极光, Youku / 酷喵, iQIYI or Huashu through the original Juhaokan details, or Mango through the original player. A central search dock and remote shortcuts can be toggled in Settings. It runs with ordinary app permissions and does not require root, but needs an owner-supplied, valid Juhaokan session that is not bundled. Without it, the search dock and shortcuts stay hidden. Availability and playback rights depend on the providers as well as installed app versions. The source is ported to `main`; the **latest public release is still v1.3.5 without this feature**, and the next community release will package it. See [Search](docs/Search.md).
 
-1. Get the [v1.3.5 offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) or the [four signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5). Verify [SHA-256](release/1.3.5/SHA256SUMS) and [certificate](release/1.3.5/manifest.json). Install Weather, Live, RAYN, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
+1. Get the [v1.3.5 offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) or the [four signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5). Verify [SHA-256](release/1.3.6/SHA256SUMS) and [certificate](release/1.3.6/manifest.json). Install Weather, Live, RAYN, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
 2. Try the launcher and check Settings, playback and Back before selecting it as HOME. Check the boot input, Android HOME role and firmware boot property separately. A Direct Boot landscape with a clock may appear before unlock. Firmware determines what appears first. Keep the stock video host and Settings enabled.
 3. Hold OK to reorder apps. Move down to show more apps and up to return. On Weather, press Left to adjust the size and weight of the clock. Back on the home row or toolbar starts the full-screen video. Press OK once to wake without opening an app.
 
