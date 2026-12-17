@@ -124,13 +124,13 @@ public class CustomAppsTest {
         Intent next=shadowOf(a).getNextStartedActivity();
         assertNotNull(next);assertEquals(Cities.class.getName(),next.getComponent().getClassName());
     }
-    @Test public void sixDefaultAppsAndMenuElsewhereStillOpensHelper()throws Exception{
+    @Test public void sixDefaultAppsAndMenuElsewhereOpensSettings()throws Exception{
         open(6);
         assertEquals(SIX,row(6));assertNull(saved());
         press(UP);press(RIGHT);assertEquals(-4,value(a,"focus"));
         press(MENU);assertFalse(menuOpen());
         Intent next=shadowOf(a).getNextStartedActivity();
-        assertNotNull(next);assertEquals(Main.class.getName(),next.getComponent().getClassName());
+        assertNotNull(next);assertEquals(LauncherSettings.class.getName(),next.getComponent().getClassName());
     }
     private void hold()throws Exception{
         assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,OK)));
@@ -286,7 +286,7 @@ public class CustomAppsTest {
         for(int i=0;i<6;i++)press(RIGHT);
         assertEquals(5,value(a,"focus"));assertSame(card(5),root.findFocus());
         capture("custom-sixth");
-        press(UP);assertEquals(-1,value(a,"focus"));
+        press(UP);assertEquals(-2,value(a,"focus"));
         press(DOWN);assertEquals(5,value(a,"focus"));
         press(DOWN);assertEquals(1,value(a,"page"));assertEquals(5,value(a,"focus"));
         assertEquals(18,((List<?>)value(a,"cards")).size());

@@ -50,11 +50,12 @@ public final class Home extends Activity {
     private volatile boolean pinsRead;
     private AppMenu menu;
     private int moving=-1,edits;
+    // 首页右上角固定显示 看电视(-4) / 影视点播(-3) / 设置(-2) 三个按钮。
     private final List<ToolButton> buttons=new ArrayList<>();
-    private Library.Tile transfer;
+    private ToolButton liveButton,watchButton;
     // Created only after the user is unlocked, together with the normal desktop.
     private Library.Origins origins;
-    private static final int WATCH=-6;
+    private static final int LIVE=-4,WATCH=-3,SETTINGS=-2;
     private static java.lang.ref.WeakReference<Home> self=new java.lang.ref.WeakReference<>(null);
     // Keep existing defaults on upgrade. Only an explicit pin fills the sixth slot.
     private static final int GRID=HomeApps.MAX, PAGE=GRID*3;
@@ -72,7 +73,6 @@ public final class Home extends Activity {
     private Atmosphere backdrop;
     private Aerial flight;
     private ToolButton controls;
-    private boolean toolsOpen;
     private TextView clock,day,subtitle;
     private ClockPanel clockPanel;
     private HeaderGlass header;
@@ -84,6 +84,8 @@ public final class Home extends Activity {
     // onCreate builds only the LockedScreen. All desktop state stays inert until
     // ACTION_USER_UNLOCKED / onResume confirms isUserUnlocked().
     private boolean normal,resumed,unlocking;
+    // 开机进入=看电视直播 只在本机首次进入桌面时路由一次，按键返回后不再跳走。
+    private boolean bootRouted;
     private Bundle pendingState;
     private LockedScreen lockedScreen;
     private static boolean bootSeen;
@@ -423,10 +425,12 @@ public final class Home extends Activity {
         }
         initializeNormal(state);
         if(previewRequested(getIntent()))startPreview();
-        else if(state==null && earlyHome(getIntent()))showWelcome();
+        else if(state==null && earlyHome(getIntent()) && !BootMode.bootsLive(this))showWelcome();
     }
     private void initializeNormal(Bundle state){
         normal=true;
+        // A restored instance is not the first start of the boot, so never route it to live.
+        bootRouted=state!=null;
         origins=new Library.Origins();
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
@@ -470,7 +474,7 @@ public final class Home extends Activity {
         subtitle.setShadowLayer(px(7),0,px(2),0x99000000);
         weather.setOnClickListener(v->activate(-5));
         weather.setOnFocusChangeListener((v,on)->{
-            if(on && laidOut){focus=-5;if(toolsOpen)toolbar(-5);}
+            if(on && laidOut)focus=-5;
             if(!on)collapseWeather();
             header.focus(on);weather.refresh();
         });
@@ -491,32 +495,13 @@ public final class Home extends Activity {
         // The window must be transparent under the 4K plane: it is what reveals
         // the video layer and the plane itself.
         if(uhd.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        for(int n=0;n<5;n++){
-            final int id=n==4?WATCH:n-4;
-            final String name=new String[]{"控制中心","传安装包","开屏助手","系统设置","影视直达"}[n];
-            ToolButton t=new ToolButton(n==0?5:n);
-            t.setFocusable(true);t.setClickable(true);t.setContentDescription(name);
-            t.setOnClickListener(v->activate(id));
-            TextView label=t.label;
-            label.setShadowLayer(px(6),0,1,0xaa000000);label.setText(name);label.setAlpha(0);
-            t.setOnFocusChangeListener((v,f)->{
-                if(f && laidOut){focus=id;toolbar(id);}
-                if(f)label.setText(id==-4&&page!=0?"返回常用":name);
-                label.setAlpha(f?1:0);
-                t.invalidate();
-                float target=f?TvTheme.SCALE:1f;
-                TvTheme.scale(t,target);
-            });
-            buttons.add(t);
-            root.addView(t,at(1417+109*(n==4?0:n),71,78,78));
-            root.addView(label,at(1396+109*(n==4?0:n),155,120,40));
-        }
-        controls=new ToolButton(5);
-        controls.setContentDescription("控制中心");
-        controls.setOnClickListener(v->move(-4));
-        root.addView(controls,at(TvTheme.TOOL_X,TvTheme.TOOL_Y,78,78));
-        controls.setScaleX(.87f);controls.setScaleY(.87f);
-        bindTransfer();
+        // Three fixed tools, always visible: no focus-dependent row that pops open.
+        liveButton=new ToolButton(6);
+        watchButton=new ToolButton(4);
+        controls=new ToolButton(3);
+        addTool(liveButton,LIVE,1474,"看电视");
+        addTool(watchButton,WATCH,1592,"影视点播");
+        addTool(controls,SETTINGS,TvTheme.TOOL_X,"设置");
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_PACKAGE_ADDED);f.addAction(Intent.ACTION_PACKAGE_REMOVED);
         f.addAction(Intent.ACTION_PACKAGE_CHANGED);f.addAction(Intent.ACTION_PACKAGE_REPLACED);
         f.addDataScheme("package");
@@ -526,6 +511,21 @@ public final class Home extends Activity {
             if(launcherApps!=null)launcherApps.registerCallback(changes,ui);
         }catch(RuntimeException unavailable){launcherApps=null;}
         if(state!=null){page=state.getInt("page");focus=state.getInt("focus");}
+    }
+    // One fixed tool button: icon, always-visible label and a stable D-pad target.
+    private void addTool(ToolButton t,int id,int x,String name){
+        t.setFocusable(true);t.setClickable(true);t.setContentDescription(name);
+        t.setOnClickListener(v->activate(id));
+        TextView label=t.label;
+        label.setShadowLayer(px(6),0,1,0xaa000000);label.setText(name);label.setAlpha(1f);
+        t.setOnFocusChangeListener((v,f)->{
+            if(f && laidOut)focus=id;
+            t.invalidate();
+            TvTheme.scale(t,f?TvTheme.SCALE:1f);
+        });
+        buttons.add(t);
+        root.addView(t,at(x,TvTheme.TOOL_Y,78,78));
+        root.addView(label,at(x+39-76,155,152,40));
     }
     // adb: am start -n tv.c3s.guide.home/.Home --ez uhd_canvas true|false
     //      am start -n tv.c3s.guide.home/.Home --es uhd_canvas auto
@@ -669,47 +669,6 @@ public final class Home extends Activity {
             ui.post(()->applyTiles(data,next));
         });
     }
-    // The transfer action opens the installed market. Keep its shortcut and
-    // the app grid in sync with the same background package query.
-    private void bindTransfer(){
-        transfer=null;
-        for(Library.Tile t:tiles)if(Library.STORE.equals(t.pkg)){transfer=t;break;}
-        ToolButton send=buttons.get(1),apps=buttons.get(0);
-        send.setVisibility(View.VISIBLE);send.label.setVisibility(View.VISIBLE);
-        ToolButton watch=buttons.get(4);
-        watch.setVisibility(origins.any()?View.VISIBLE:View.GONE);
-        watch.label.setVisibility(watch.getVisibility());
-        int x=TvTheme.TOOL_X;
-        place(buttons.get(3),x,78);
-        place(buttons.get(2),x-=TvTheme.STEP,78);
-        place(send,x-=TvTheme.STEP,78);
-        if(origins.any())place(watch,x-=TvTheme.STEP,78);
-        place(apps,x-TvTheme.STEP,78);
-        toolbar(focus);
-    }
-    // Only the movie shortcut and Control Center are visible at rest. Navigation
-    // keeps the existing remote shortcuts and never moves or remeasures the row.
-    private void toolbar(int id){
-        boolean open=id>=-4 && id<=-1;
-        toolsOpen=open;
-        for(int i=0;i<4;i++){
-            ToolButton b=buttons.get(i);
-            b.setAlpha(open?1:0);b.setClickable(open);
-            b.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_YES:View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-        controls.setVisibility(open?View.GONE:View.VISIBLE);
-        if(origins.any()){
-            ToolButton w=buttons.get(4);
-            int dx=open?0:px(2*TvTheme.STEP);
-            w.setTranslationX(dx);w.label.setTranslationX(dx);
-        }
-    }
-    private void place(ToolButton tool,int x,int width){
-        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)tool.getLayoutParams();
-        if(lp.leftMargin==px(x) && lp.width==px(width))return;
-        tool.setLayoutParams(at(x,TvTheme.TOOL_Y,width,78));
-        tool.label.setLayoutParams(at(x+width/2-76,182,152,42));
-    }
     private void applyTiles(List<Library.Tile> data,Library.Origins next){
         if(isDestroyed() || !normal || origins==null)return;
         loading=false;
@@ -735,7 +694,6 @@ public final class Home extends Activity {
             page=Math.max(0,Math.min(page,lastPage()));
             int wanted=focus;
             laidOut=false;
-            bindTransfer();
             // A package added or removed before the selection can move it across
             // a page boundary, including the boundary between favorites and more.
             if(keep!=null)for(int i=0;i<tiles.size();i++){
@@ -976,7 +934,6 @@ public final class Home extends Activity {
         String title=title();
         if(!title.contentEquals(subtitle.getText()))subtitle.setText(title);
         move(cards.isEmpty()?-4:wanted);
-        toolbar(focus);
         laidOut=true;
         welcomeReady();
         if(awake)fill();
@@ -999,16 +956,15 @@ public final class Home extends Activity {
         moreLayer.setTranslationY(y+(1-value)*px(65));
         float alpha=1-Math.min(1,value*1.65f);
         header.setTranslationY(-px(135)*value);header.setAlpha(alpha);
-        controls.setAlpha(alpha);
-        if(origins.any())buttons.get(4).setAlpha(alpha);
+        for(ToolButton t:buttons){t.setAlpha(alpha);t.label.setAlpha(alpha);}
         shade.setAlpha(value);
     }
     private void scrollToApps(boolean home,boolean animate){
         root.removeCallbacks(slideFrame);
         access(favoriteLayer,home);access(moreLayer,!home);
         header.setImportantForAccessibility(home?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        weather.setClickable(home);controls.setClickable(home);
-        buttons.get(4).setClickable(home);
+        weather.setClickable(home);
+        for(ToolButton t:buttons)t.setClickable(home);
         slideEnd=home?0:1;
         if(!animate || Math.abs(slideEnd-travel)<.001f || !android.animation.ValueAnimator.areAnimatorsEnabled()){
             frame(slideEnd);moreLayer.setVisibility(home?View.INVISIBLE:View.VISIBLE);return;
@@ -1135,16 +1091,12 @@ public final class Home extends Activity {
         return v.requestFocus();
     }
     private void move(int to){
-        // Skip the absent shortcut from either direction. Up from column
-        // three and a restored transfer selection both fall back to Apps.
-        if(to==WATCH && !origins.any())to=-4;
-        if(to==WATCH){
-            if(directFocus(buttons.get(4)))focus=WATCH;
-        }else if(to==-5){
+        // -5 is the weather card; -4..-2 are the fixed tools in left-to-right order.
+        if(to==-5){
             if(directFocus(weather))focus=-5;
         }else if(to<0){
-            int at=Math.max(0,to+4);
-            if(directFocus(buttons.get(at)))focus=at-4;
+            int at=to+4;
+            if(at>=0 && at<buttons.size() && directFocus(buttons.get(at)))focus=to;
         }else if(!cards.isEmpty()){
             int at=Math.min(to,cards.size()-1);
             if(directFocus(cards.get(at)))focus=at;
@@ -1158,26 +1110,16 @@ public final class Home extends Activity {
     private void arrow(int code){
         if(opening)return;
         if(focus<0){
-            if(code==21){
-                if(focus==WATCH)move(-4);
-                else if(origins.any() && focus==-3)move(WATCH);
-                else move(Math.max(-5,focus-1));
-            }
-            if(code==22){
-                if(focus==WATCH)move(-3);
-                else if(focus==-4 && origins.any())move(WATCH);
-                else move(Math.min(-1,focus+1));
-            }
+            if(code==21 && focus>-5)move(focus-1);
+            if(code==22 && focus<SETTINGS)move(focus+1);
             if(code==20)move(focus==-5?0:backFrom);
             return;
         }
         if(page==0){
             if(code==19){
                 backFrom=focus;
-                // Weather, apps, video (if available), transfer, helper, settings.
-                if(focus==2 && origins.any())move(WATCH);
-                else if((firstCount==6 || focus==5) && focus>=3)move(focus-6);
-                else move(focus-5);
+                // Column 0 rises to weather; the rest rise into the fixed tools.
+                move(focus<=0?-5:focus==1?LIVE:focus==2?WATCH:SETTINGS);
             }else if(code==20)change(1,Math.min(focus,GRID-1));
             else if(code==21 && focus>0)move(focus-1);
             else if(code==22 && focus+1<cards.size())move(focus+1);
@@ -1255,9 +1197,9 @@ public final class Home extends Activity {
         }
         if(key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_SETTINGS){
             if(down && e.getRepeatCount()==0){
-                // MENU on an app card edits the main row; elsewhere it still opens 开屏助手.
+                // MENU on an app card edits the main row; elsewhere it opens 设置.
                 if(key==KeyEvent.KEYCODE_MENU && focus>=0 && focus<cards.size() && laidOut)openMenu(focus);
-                else activate(key==KeyEvent.KEYCODE_MENU?-2:-1);
+                else activate(SETTINGS);
             }
             return true;
         }
@@ -1310,12 +1252,13 @@ public final class Home extends Activity {
     private void activate(int item){
         if(!normal || !awake || opening)return;
         if(item==WATCH){
-            if(!origins.any())return;
             opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
             WatchHub.background(wallpaper);
             show(new Intent(this,WatchHub.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
             return;
         }
+        if(item==LIVE){openLive();return;}
+        if(item==SETTINGS){show(new Intent(this,LauncherSettings.class));return;}
         if(item==-5){
             move(-5);
             Intent rayn=null;
@@ -1331,13 +1274,8 @@ public final class Home extends Activity {
             else toggleWeather();
             return;
         }
-        if(item==-4){if(page>0)change(0,0);else if(firstCount==0 && lastPage()>0)change(1,0);else activate(-2);return;}
-        if(item==-2){show(new Intent(this,Main.class));return;}
-        if(item==-1){show(new Intent(Settings.ACTION_SETTINGS));return;}
-        if(item==-3){show(new Intent(this,Transfer.class));return;}
         Library.Tile tile;
-        if(item==-3)tile=transfer;
-        else if(item>=0 && item<cards.size())tile=cards.get(item).item;
+        if(item>=0 && item<cards.size())tile=cards.get(item).item;
         else return;
         if(tile==null)return;
         final String pkg=tile.pkg;
@@ -1354,6 +1292,16 @@ public final class Home extends Activity {
         }catch(RuntimeException stale){
             SkipService.stopWatching();cancelOpen();unavailable(pkg);
         }
+    }
+    // 看电视: start the bundled 轻直播 app (tv.c3s.guide.live) directly.
+    private void openLive(){
+        Intent live=BootMode.liveIntent(this);
+        if(live==null){toast("未找到轻直播，请检查应用是否已安装");return;}
+        opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
+        SkipService.stopWatching();
+        live.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_TASK_ON_HOME);
+        try{startActivity(live);}
+        catch(RuntimeException unavailable){cancelOpen();toast("无法打开轻直播");}
     }
     private void unavailable(String pkg){
         toast("该应用已不可用，正在刷新");dirty.add(pkg);load();
@@ -1417,11 +1365,26 @@ public final class Home extends Activity {
     private void resumeNormal(){
         if(!normal || climate==null)return;
         awake=true;SkipService.stopWatching();SkipService.endRoute();
+        routeBootLive();
         load();
         if(laidOut)fill();
         updateTime.run();
         wallpaper();climate.resume();retry();
         if(hasWindowFocus())resumeFlight();
+    }
+    // 开机进入=看电视直播: start live once for this boot. Back / Home after live
+    // lands on this desktop; bootRouted and BootMode's BOOT_COUNT marker keep it
+    // from bouncing straight back into live on the next resume or recreation.
+    private void routeBootLive(){
+        if(!normal || bootRouted || previewing || isFinishing() || isDestroyed())return;
+        bootRouted=true;
+        if(!BootMode.consumeBootLive(this))return;
+        Intent live=BootMode.liveIntent(this);
+        if(live==null){toast("未找到轻直播，已进入轻桌面");return;}
+        discardEarly();
+        live.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_TASK_ON_HOME);
+        try{startActivity(live);}
+        catch(RuntimeException failed){toast("无法打开轻直播，已进入轻桌面");}
     }
     private void resumeFlight(){
         if(flight!=null)flight.resume(getSharedPreferences(SkipService.PREF,0).getBoolean(Aerial.PREF,true));
@@ -1498,7 +1461,7 @@ public final class Home extends Activity {
             " moving="+moving+" edits="+edits+" menu="+(menu!=null && menu.open?1:0));
         out.println("C3S-HOME page="+page+" apps="+tiles.size()+" fullQueries="+fullQueries+
             " packageQueries="+packageQueries+" decoded="+decoded+" cards="+(favorites.size()+more.size())+
-            " focus="+focus+" transfer="+(transfer!=null?1:0));
+            " focus="+focus+" boot="+BootMode.get(this));
     }
     // One focusable view per tile. The icon, outline and label share a display list.
     // No child layout, transient animation or bitmap allocation on a directional key.
@@ -1519,7 +1482,7 @@ public final class Home extends Activity {
             setOnClickListener(v->{if(main==(page==0))activate(id);});
             setOnLongClickListener(v->{if(main!=(page==0))return false;openMenu(id);return true;});
             setOnFocusChangeListener((v,on)->{
-                if(on && laidOut){focus=id;if(toolsOpen)toolbar(id);}
+                if(on && laidOut)focus=id;
                 emphasize(on);
                 invalidate();
             });
@@ -1759,6 +1722,12 @@ public final class Home extends Activity {
                     c.drawPath(symbol,p);break;
                 case 2:
                     c.drawPath(symbol,p);c.drawLine(53,24,53,54,p);break;
+                case 6:
+                    p.setStrokeWidth(3.4f);c.drawRoundRect(15,24,63,54,7,7,p);
+                    c.drawLine(30,62,48,62,p);c.drawLine(39,54,39,62,p);
+                    c.drawLine(23,24,31,13,p);c.drawLine(55,24,47,13,p);
+                    p.setStyle(Paint.Style.FILL);c.drawCircle(39,39,4,p);
+                    break;
                 default:
                     c.drawCircle(39,39,7,p);c.drawCircle(39,39,15,p);p.setStrokeWidth(5);
                     for(int i=0;i<8;i++){c.drawLine(39,20,39,23,p);c.rotate(45,39,39);}break;

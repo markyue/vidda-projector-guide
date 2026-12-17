@@ -18,9 +18,7 @@ final class WatchRoutes {
     private static final Entry[] TABLE = {
         new Entry(0, "com.jamdeo.tv.vod", "com.ju.main.historycollect.ui.HistoryCollectActivity", "com.ju.main.history.HistoryActivity", null),
         new Entry(1, "com.jamdeo.tv.vod", "com.ju.main.historycollect.ui.HistoryCollectActivity", "com.ju.main.history.CollectActivity", null),
-        new Entry(2, "com.jamdeo.tv.vod", "com.jamdeo.tv.vod.newui.CategoryActivity", "com.hisense.action.category", null),
-        new Entry(3, "tv.c3s.guide.live", "tv.c3s.guide.live.Main", "android.intent.action.MAIN", "android.intent.category.LAUNCHER"),
-        new Entry(4, "tv.c3s.guide.live", "tv.c3s.guide.live.Main", "tv.c3s.guide.live.CHANNELS", null)
+        new Entry(2, "com.jamdeo.tv.vod", "com.jamdeo.tv.vod.newui.CategoryActivity", "com.hisense.action.category", null)
     };
 
     static Entry byKey(int key) {

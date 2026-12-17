@@ -25,22 +25,18 @@ import java.util.concurrent.Executors;
 /** A private, user-initiated route picker. No media, account or history data crosses this page. */
 public final class WatchHub extends Activity {
     private static final int LEFT=130, SPAN=1920-2*LEFT, TOP=516;
-    private static final int GAP=54, GROUP_GAP=18, HEIGHT=216, MAX_WIDTH=318;
+    private static final int GAP=54, HEIGHT=216, MAX_WIDTH=318;
     // Keep both edges inside the TV safe area. Let partial installations use
     // wider cards, without distorting their glyphs or stretching a lone card.
-    private static int group(int key){return key<3?0:1;}
     private static int cardWidth(List<WatchRoutes.Entry> routes){
-        int count=0,groups=0;
-        for(WatchRoutes.Entry entry:routes){
-            count+=1;
-            groups|=1<<group(entry.key);
-        }
+        int count=routes.size();
         if(count==0)return MAX_WIDTH;
-        int spaces=(count-1)*GAP+(Integer.bitCount(groups)-1)*GROUP_GAP;
+        int spaces=(count-1)*GAP;
         return Math.min(MAX_WIDTH,(SPAN-spaces)/count);
     }
-    private static final String[] LABEL={"观看记录","我的收藏","影片分类","看直播","频道列表"};
-    private static final String[] DETAIL={"从上次看到的地方继续","查看在聚好看收藏的影片","在聚好看中按分类找片","继续收看上次播放的频道","浏览全部频道和收藏"};
+    // 看直播/频道列表 are intentionally gone: 看电视 on Home is the live entry now.
+    private static final String[] LABEL={"观看记录","我的收藏","影片分类"};
+    private static final String[] DETAIL={"从上次看到的地方继续","查看在聚好看收藏的影片","在聚好看中按分类找片"};
     private static final int[] CHANNEL_ID={3,1,4};
     private static final String[] CHANNEL_NAME={"电影","电视剧","综艺"};
     private int genre;
@@ -52,8 +48,8 @@ public final class WatchHub extends Activity {
     private int order,selected=-1,wanted;
     private boolean visible,opening;
     private List<WatchRoutes.Entry> entries=Collections.emptyList();
-    private final Item[] items=new Item[5];
-    private TextView status,left,right;
+    private final Item[] items=new Item[3];
+    private TextView status,left;
     private FrameLayout root;
     private final Runnable unlock=()->opening=false;
     // A category launch keeps this page drawn until the vendor window covers it
@@ -100,9 +96,9 @@ public final class WatchHub extends Activity {
         root.addView(label("影视直达",76,TvTheme.TEXT,true),pos(LEFT-4,140,760,110));
         status=label("正在查找可用入口",32,0xdfeff4ff,false);
         root.addView(status,pos(LEFT,276,SPAN,65));
-        left=label("聚好看",34,0xfff2f7fb,true);right=label("电视直播",34,0xfff2f7fb,true);
-        left.setVisibility(View.GONE);right.setVisibility(View.GONE);
-        root.addView(left,pos(LEFT,405,380,64));root.addView(right,pos(1180,405,380,64));
+        left=label("聚好看",34,0xfff2f7fb,true);
+        left.setVisibility(View.GONE);
+        root.addView(left,pos(LEFT,405,380,64));
         for(int i=0;i<items.length;i++){
             items[i]=new Item(i);root.addView(items[i],pos(LEFT,TOP,MAX_WIDTH,HEIGHT));
         }
@@ -164,17 +160,13 @@ public final class WatchHub extends Activity {
     }
     private void render(List<WatchRoutes.Entry> routes){
         int preferred=wanted;entries=routes;selected=-1;
-        left.setVisibility(View.GONE);right.setVisibility(View.GONE);
-        int last=-1,x=LEFT,width=cardWidth(routes);
+        left.setVisibility(View.GONE);
+        int x=LEFT,width=cardWidth(routes);
         for(int i=0;i<items.length;i++){
             Item item=items[i];item.setVisibility(View.GONE);
             if(i>=routes.size()){item.entry=null;continue;}
-            WatchRoutes.Entry e=routes.get(i);int group=group(e.key);
-            if(group!=last){
-                if(last>=0)x+=GROUP_GAP;
-                TextView heading=group==0?left:right;
-                heading.setLayoutParams(pos(x,405,width,64));heading.setVisibility(View.VISIBLE);last=group;
-            }
+            WatchRoutes.Entry e=routes.get(i);
+            if(i==0){left.setLayoutParams(pos(x,405,width,64));left.setVisibility(View.VISIBLE);}
             item.entry=e;item.setContentDescription(LABEL[e.key]);
             item.setLayoutParams(pos(x,TOP,width,HEIGHT));item.setVisibility(View.VISIBLE);item.invalidate();x+=width+GAP;
         }
@@ -207,8 +199,7 @@ public final class WatchHub extends Activity {
                             SkipService.beginRoute(genre+2);leaving=true;
                             status.setText("正在打开"+CHANNEL_NAME[genre]+"…");
                             ui.postDelayed(leave,8000);
-                        }else if(route.key>=3)finish();
-                        else ui.postDelayed(unlock,750);
+                        }else ui.postDelayed(unlock,750);
                         return;
                     }catch(RuntimeException changed){ SkipService.stopWatching(); }
                 }

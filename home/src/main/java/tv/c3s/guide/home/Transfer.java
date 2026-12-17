@@ -42,6 +42,7 @@ public final class Transfer extends Activity {
     private volatile boolean running = true;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView url, status;
+    private QrView qr;
     private File inbox;
     private String pendingName;
     private boolean installing;
@@ -50,33 +51,56 @@ public final class Transfer extends Activity {
         super.onCreate(b);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
+        content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setGravity(Gravity.CENTER_VERTICAL);
         content.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff112d3b, 0xff111e31, 0xff0c1423}));
-        content.setPadding(dp(56), dp(40), dp(56), dp(40));
+        content.setPadding(dp(48), dp(28), dp(48), dp(28));
         UhdStage stage = new UhdStage(this);
         stage.addView(content, new LinearLayout.LayoutParams(-1, -1));
         setContentView(stage);
         if (stage.active()) getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
 
-        content.addView(label("轻桌面   /   传安装包", 24, 0xff97b9c7, true));
-        content.addView(label("传安装包", 60, 0xfff4f8fb, true));
-        content.addView(label("让手机或电脑连接同一个 Wi-Fi，在浏览器里打开下面的地址，选择 APK 文件上传：", 26, 0xffc1d5e3, false));
-        url = label("正在启动上传服务…", 54, 0xff7be2bf, true);
-        url.setPadding(0, dp(12), 0, dp(8));
-        content.addView(url);
-        status = label("", 28, 0xffcbdEEA, false);
-        content.addView(status);
-        content.addView(label("只接受 .apk，最大 300 MB。上传的文件暂存在本机缓存，安装后不再使用。本页不联网上传任何内容，退出即关闭上传端口。", 24, 0xffa5bdcc, false));
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(left, new LinearLayout.LayoutParams(0, -1, 1f));
+        left.addView(label("轻桌面   /   传安装包", 22, 0xff97b9c7, true));
+        left.addView(label("传安装包", 54, 0xfff4f8fb, true));
+        TextView lead = label("让手机或电脑连接同一个 Wi-Fi，在浏览器里打开下面的地址，选择 APK 文件上传：", 24, 0xffc1d5e3, false);
+        lead.setLineSpacing(0, 1.15f);
+        left.addView(lead);
+        url = label("正在启动上传服务…", 34, 0xff7be2bf, true);
+        url.setPadding(0, dp(10), 0, dp(6));
+        left.addView(url);
+        status = label("", 26, 0xffcbdEEA, false);
+        left.addView(status);
+        TextView note = label("只接受 .apk，最大 300 MB。文件暂存在本机缓存，安装后不再使用。本页不联网上传任何内容，退出即关闭上传端口。", 22, 0xffa5bdcc, false);
+        note.setLineSpacing(0, 1.15f);
+        left.addView(note);
         Button back = new Button(this);
         back.setText("返回桌面");
         back.setTextSize(22);
         back.setFocusable(true);
         back.setFocusableInTouchMode(true);
         back.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(260), dp(64));
-        bp.topMargin = dp(24);
-        content.addView(back, bp);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(240), dp(60));
+        bp.topMargin = dp(18);
+        left.addView(back, bp);
         back.requestFocus();
+
+        // The QR code is the same LAN URL as the large text on the left. It sits
+        // in its own column so it stays big enough for a phone camera to read.
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        qr = new QrView(this);
+        right.addView(qr, new LinearLayout.LayoutParams(dp(330), dp(330)));
+        TextView scan = label("手机扫码直接打开上传页", 26, 0xffe7f2fa, true);
+        scan.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = dp(14);
+        right.addView(scan, sp);
+        content.addView(right, new LinearLayout.LayoutParams(dp(330), -1));
 
         inbox = new File(getCacheDir(), "transfer.apk");
         startServer();
@@ -99,13 +123,21 @@ public final class Transfer extends Activity {
                 server.setReuseAddress(true);
                 server.bind(new InetSocketAddress(PORT));
                 final String address = "http://" + localIp() + ":" + PORT;
-                ui.post(() -> { if (!isDestroyed()) url.setText(address); });
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    url.setText(address);
+                    qr.setAddress(address);
+                });
                 while (running) {
                     final Socket s = server.accept();
                     new Thread(() -> handle(s), "transfer-http").start();
                 }
             } catch (IOException e) {
-                ui.post(() -> { if (!isDestroyed()) url.setText("上传服务未启动：" + e.getMessage()); });
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    url.setText("上传服务未启动：" + e.getMessage());
+                    qr.setAddress(null);
+                });
             }
         }, "transfer-server");
         t.setDaemon(true);

@@ -72,8 +72,15 @@ public class WatchHubTest {
         }
         img.recycle();
     }
+    @Test public void liveEntriesAreGoneAndThreeMovieRoutesRemain(){
+        assertEquals(3,all.size());
+        for(WatchRoutes.Entry e:all)assertNotEquals("tv.c3s.guide.live",e.pkg);
+        assertNull("看直播 entry removed",WatchRoutes.byKey(3));
+        assertNull("频道列表 entry removed",WatchRoutes.byKey(4));
+        assertEquals("com.jamdeo.tv.vod.newui.CategoryActivity",all.get(2).activity);
+    }
     @Test public void fullRowFitsSafeAreaWithWideUndistortedCards()throws Exception{
-        open(31);
+        open(7);
         ViewGroup row=(ViewGroup)root.findFocus().getParent();
         int cards=0,previous=0;
         for(int i=0;i<row.getChildCount();i++){
@@ -84,16 +91,17 @@ public class WatchHubTest {
             assertTrue(card.getLeft()>=100 && card.getRight()<=row.getWidth()-100);
             previous=card.getRight();cards++;
         }
-        assertEquals(5,cards);
+        assertEquals(3,cards);
+        assertEquals("观看记录",selected());
     }
-    @Test public void allFivePublicRoutesAndRemoteBack()throws Exception{
-        open(31);
-        String[] names={"观看记录","我的收藏","影片分类","看直播","频道列表"};
+    @Test public void allThreeRoutesAndRemoteBack()throws Exception{
+        open(7);
+        String[] names={"观看记录","我的收藏","影片分类"};
         assertEquals(names[0],selected());press(21);assertEquals(names[0],selected());
-        for(int i=0;i<5;i++){
+        for(int i=0;i<3;i++){
             assertEquals(names[i],selected());assertNull(shadowOf(a).getNextStartedActivity());
-            if(i==0 || i==3)capture(i==0?"watch-portal":"watch-live");
-            press(23);press(23);settle();
+            if(i==0)capture("watch-portal");
+            press(23);settle();
             Intent it=shadowOf(a).getNextStartedActivity();
             assertNotNull("route "+i,it);
             WatchRoutes.Entry e=all.get(i);
@@ -102,31 +110,29 @@ public class WatchHubTest {
             assertNull(it.getData());assertEquals(0,it.getFlags());
             if(i<2){
                 assertEquals(1,it.getExtras().size());assertEquals(e.action,it.getStringExtra("action"));
-            }else if(i==2){
-                assertEquals(1,it.getExtras().size());assertEquals(3,it.getIntExtra("New_Category_Id",-1));
-            }else assertNull(it.getExtras());
-            assertFalse(it.hasCategory(Intent.CATEGORY_HOME));assertNull(shadowOf(a).getNextStartedActivity());
-            if(i>=2){
-                if(i==2){
-                    assertFalse("category stays drawn until covered",a.isFinishing());
-                    assertTrue("in-app route armed",SkipService.route.pending(SystemClock.uptimeMillis()));
-                    assertEquals(i,SkipService.route.item());
-                    controller.pause().stop();
-                }
-                assertTrue("category/live exits directly to home",a.isFinishing());
-                controller.close();controller=null;open(0);
-                for(int j=0;j<i;j++)press(22);
             }else{
-                controller.pause().stop().restart().start().resume().visible().windowFocusChanged(true);settle();
+                assertEquals(1,it.getExtras().size());assertEquals(3,it.getIntExtra("New_Category_Id",-1));
             }
-            assertEquals(names[i],selected());press(22);
+            assertFalse(it.hasCategory(Intent.CATEGORY_HOME));assertNull(shadowOf(a).getNextStartedActivity());
+            if(i<2){
+                controller.pause().stop().restart().start().resume().visible().windowFocusChanged(true);settle();
+                assertEquals("row restored after returning",names[i],selected());
+                press(22);
+            }else{
+                assertFalse("category stays drawn until covered",a.isFinishing());
+                assertTrue("in-app route armed",SkipService.route.pending(SystemClock.uptimeMillis()));
+                assertEquals(i,SkipService.route.item());
+                controller.pause().stop();
+                assertTrue("category exits to home once covered",a.isFinishing());
+            }
         }
-        assertEquals("频道列表",selected());press(4);assertTrue(a.isFinishing());
+        // Back on an idle picker returns to our own Home, not the stock launcher.
+        controller.close();controller=null;open(7);
+        press(4);assertTrue(a.isFinishing());
         assertOwnHomeOnly();
     }
     @Test public void onlyVerifiedGenresAndKeepSelection()throws Exception{
         open(4);
-        capture("watch-genre");
         int[] ids={1,4,3}, downs={1,2,3};
         for(int n=0;n<ids.length;n++){
             for(int d=0;d<downs[n];d++)press(20);
@@ -148,17 +154,16 @@ public class WatchHubTest {
     @Test public void nonExportedLauncherAndLookalikesCannotReplaceDestination()throws Exception{
         add(all.get(0),"com.ju.main.launcher.LauncherActivity");
         ActivityInfo hidden=add(all.get(2),all.get(2).activity);hidden.exported=false;pm.addOrUpdateActivity(hidden);
-        ActivityInfo gated=add(all.get(4),all.get(4).activity);gated.permission="vendor.private";pm.addOrUpdateActivity(gated);
         open(0);press(23);settle();assertNull(shadowOf(a).getNextStartedActivity());
         press(4);assertTrue(a.isFinishing());
     }
     @Test public void partialAvailabilityAndNoFallback()throws Exception{
-        open(24);assertEquals("看直播",selected());press(22);assertEquals("频道列表",selected());
-        context.getPackageManager().setApplicationEnabledSetting(all.get(4).pkg,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+        open(4);assertEquals("影片分类",selected());
+        context.getPackageManager().setApplicationEnabledSetting(all.get(2).pkg,PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
         press(23);settle();assertNull(shadowOf(a).getNextStartedActivity());
     }
     @Test public void immediatelyReturningRevokesTheLaunch()throws Exception{
-        open(31);press(23);press(4);settle();
+        open(7);press(23);press(4);settle();
         assertTrue(a.isFinishing());assertOwnHomeOnly();
     }
     void assertOwnHomeOnly(){
@@ -180,7 +185,7 @@ public class WatchHubTest {
         assertOwnHomeOnly();
     }
     @Test public void lifecycleCancellationAndRepeatedKey()throws Exception{
-        open(31);a.dispatchKeyEvent(new KeyEvent(10,130,KeyEvent.ACTION_DOWN,23,2));settle();
+        open(7);a.dispatchKeyEvent(new KeyEvent(10,130,KeyEvent.ACTION_DOWN,23,2));settle();
         assertNull(shadowOf(a).getNextStartedActivity());press(23);controller.pause().stop();settle();
         assertNull(shadowOf(a).getNextStartedActivity());
     }

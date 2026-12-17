@@ -51,6 +51,7 @@ public class HomeTest {
     @Before public void prepare(){
         ctx=RuntimeEnvironment.getApplication();
         ctx.getSharedPreferences(SkyClient.FILE,0).edit().clear().commit();
+        ctx.getSharedPreferences(BootMode.FILE,0).edit().clear().commit();
         for(int i=0;i<Library.PRIMARY.length;i++)app(Library.PRIMARY[i],i,i==1?Intent.CATEGORY_LEANBACK_LAUNCHER:Intent.CATEGORY_LAUNCHER);
 
         for(int i=1;i<=15;i++)app("sample.demo.a"+i,-1,Intent.CATEGORY_LAUNCHER);
@@ -400,28 +401,76 @@ public class HomeTest {
             PackageManager.DONT_KILL_APP);
         ((LauncherApps.Callback)value(a,"changes")).onPackageChanged(Library.STORE,android.os.Process.myUserHandle());
         waitForUI(500);
-        assertEquals(View.VISIBLE,tool(1).getVisibility());
     }
-    @Test public void transferToolIsAlwaysAvailableAndOpensUploadPage()throws Exception{
+    @Test public void threeFixedToolsAreAlwaysVisibleWithoutFocus()throws Exception{
         open(null,false);
-        assertEquals(View.VISIBLE,tool(1).getVisibility());
-        press(RIGHT);press(RIGHT);press(UP);
-        assertSame(tool(1),root.findFocus());
+        List<?> buttons=(List<?>)value(a,"buttons");
+        assertEquals("fixed tools only: 看电视 / 影视点播 / 设置",3,buttons.size());
+        String[] names={"看电视","影视点播","设置"};
+        int previousRight=0;
+        for(int i=0;i<3;i++){
+            View t=tool(i);
+            assertEquals(names[i],t.getContentDescription());
+            assertEquals(View.VISIBLE,t.getVisibility());
+            assertTrue(t.isClickable());assertTrue(t.isFocusable());
+            assertTrue("row must not depend on focus",t.getWidth()>0 && t.getWidth()==t.getHeight());
+            assertEquals(1f,((View)value(t,"label")).getAlpha(),.001f);
+            assertTrue(t.getLeft()>previousRight);previousRight=t.getRight();
+            assertTrue(t.getRight()<root.getWidth());
+        }
+        capture("home-fixed-tools");
+    }
+    @Test public void liveToolStartsTheLightLiveApp()throws Exception{
+        open(null);
+        press(UP);press(RIGHT);
+        assertSame(tool(0),root.findFocus());
+        assertEquals("看电视",root.findFocus().getContentDescription());
+        capture("home-tool-live-focus");
         press(OK);
-        assertEquals(Transfer.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        Intent launch=shadowOf(a).getNextStartedActivity();
+        assertNotNull(launch);
+        assertEquals("tv.c3s.guide.live",launch.getComponent().getPackageName());
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_TASK_ON_HOME,launch.getFlags());
+        assertFalse(launch.hasCategory(Intent.CATEGORY_HOME));
         assertNull(shadowOf(a).getNextStartedActivity());
     }
-    @Test public void transferStaysFocusedWhenMarketChanges()throws Exception{
+    @Test public void settingsToolOpensTheSettingsPage()throws Exception{
         open(null);
+        press(UP);press(RIGHT);press(RIGHT);press(RIGHT);
+        assertSame(tool(2),root.findFocus());
+        assertEquals("设置",root.findFocus().getContentDescription());
+        capture("home-tool-settings-focus");
+        press(OK);
+        assertEquals(LauncherSettings.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void fixedToolFocusOrderClampsAndMapsColumns()throws Exception{
+        open(null);
+        press(UP);assertEquals(-5,value(a,"focus"));
+        press(RIGHT);assertSame(tool(0),root.findFocus());assertEquals(-4,value(a,"focus"));
+        press(RIGHT);assertSame(tool(1),root.findFocus());assertEquals(-3,value(a,"focus"));
+        press(RIGHT);assertSame(tool(2),root.findFocus());assertEquals(-2,value(a,"focus"));
+        press(RIGHT);assertSame(tool(2),root.findFocus());assertEquals(-2,value(a,"focus"));
+        press(LEFT);assertEquals(-3,value(a,"focus"));
+        press(LEFT);assertEquals(-4,value(a,"focus"));
+        press(LEFT);assertEquals(-5,value(a,"focus"));
+        press(DOWN);assertEquals(0,value(a,"focus"));
         press(RIGHT);press(RIGHT);press(UP);
+        assertSame(tool(1),root.findFocus());assertEquals(-3,value(a,"focus"));
+        press(DOWN);assertEquals(2,value(a,"focus"));
+        for(int i=0;i<3;i++)press(RIGHT);assertEquals(5,value(a,"focus"));
+        press(UP);assertSame(tool(2),root.findFocus());assertEquals(-2,value(a,"focus"));
+        press(DOWN);assertEquals(5,value(a,"focus"));
+    }
+    @Test public void fixedToolsStayPutWhenTheMarketChanges()throws Exception{
+        open(null);
+        press(UP);press(RIGHT);press(RIGHT);
         assertSame(tool(1),root.findFocus());
         changeMarket(false);
+        assertEquals(View.VISIBLE,tool(1).getVisibility());
         assertSame(tool(1),root.findFocus());
         changeMarket(true);
         assertSame(tool(1),root.findFocus());
-        press(OK);
-        Intent launch=shadowOf(a).getNextStartedActivity();
-        assertNotNull(launch);assertEquals(Transfer.class.getName(),launch.getComponent().getClassName());
         assertNull(shadowOf(a).getNextStartedActivity());
     }
     @Test public void marketDisappearsFromVisibleGridWithoutStealingSelectionOnReturn()throws Exception{
@@ -596,46 +645,28 @@ public class HomeTest {
         assertEquals("腾讯视频",root.findFocus().getContentDescription());
     }
 
-    @Test public void openWatchFromCenterDoesNotOpenStockHome()throws Exception{
+    @Test public void vodToolOpensWatchHubWithoutStockShortcut()throws Exception{
         app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);
-        open(demo("云海市",2,true),false);demoArt();
+        open(demo("云海市",2,true),false);
         for(Object t:(List<?>)value(a,"tiles"))assertNotEquals(Library.STOCK,((Library.Tile)t).pkg);
-        assertEquals(tool(4).getWidth(),tool(4).getHeight());
-        assertEquals(0f,((View)value(tool(4),"label")).getAlpha(),.001f);
-        assertTrue(tool(4).getLeft()>tool(0).getRight());
-        assertTrue(tool(4).getRight()<tool(2).getLeft());
-        capture("watch-idle");
-        press(RIGHT);press(RIGHT);press(UP);assertSame(tool(4),root.findFocus());
-        assertEquals("影视直达",root.findFocus().getContentDescription());
-        assertEquals(1f,((View)value(tool(4),"label")).getAlpha(),.001f);
-        press(LEFT);assertSame(tool(0),root.findFocus());
-        press(RIGHT);assertSame(tool(4),root.findFocus());
-        press(RIGHT);assertSame(tool(1),root.findFocus());
-        press(RIGHT);assertSame(tool(2),root.findFocus());
-        press(LEFT);press(DOWN);assertEquals(2,value(a,"focus"));press(UP);
-        capture("watch-entry");
-        press(OK);press(OK);
+        press(UP);press(RIGHT);press(RIGHT);
+        assertSame(tool(1),root.findFocus());
+        assertEquals("影视点播",root.findFocus().getContentDescription());
+        capture("home-tool-vod-focus");
+        press(OK);
         assertEquals(WatchHub.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         assertNull(shadowOf(a).getNextStartedActivity());
         assertEquals(1,value(a,"fullQueries"));
     }
-    @Test public void marketAndWatchAreIndependentTools()throws Exception{
-        app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);open(null);
-        press(RIGHT);press(UP);
-        for(int i:new int[]{0,4,1,2,3}){
-            assertSame(tool(i),root.findFocus());press(RIGHT);
-        }
-        press(LEFT);press(LEFT);assertSame(tool(1),root.findFocus());
-        press(OK);assertEquals(Transfer.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
-    }
-    @Test public void removingStockWhileFocusedDropsShortcutOnly()throws Exception{
+    @Test public void removingStockWhileWatchIsFocusedKeepsFixedTools()throws Exception{
         app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);open(null,false);
-        press(RIGHT);press(RIGHT);press(UP);assertSame(tool(4),root.findFocus());
+        press(UP);press(RIGHT);press(RIGHT);assertSame(tool(1),root.findFocus());
         ctx.getPackageManager().setApplicationEnabledSetting(Library.STOCK,
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
         ((LauncherApps.Callback)value(a,"changes")).onPackageChanged(Library.STOCK,android.os.Process.myUserHandle());
-        for(int i=0;i<20&&tool(4).getVisibility()==View.VISIBLE;i++)waitForUI(120);
-        assertEquals(View.GONE,tool(4).getVisibility());assertSame(tool(0),root.findFocus());
+        waitForUI(600);
+        assertEquals(View.VISIBLE,tool(1).getVisibility());
+        assertSame(tool(1),root.findFocus());
         assertEquals(1,value(a,"fullQueries"));assertNull(shadowOf(a).getNextStartedActivity());
     }
 
@@ -732,5 +763,68 @@ public class HomeTest {
             org.robolectric.shadows.ShadowChoreographer.setFrameDelay(originalDelay);
             org.robolectric.shadows.ShadowChoreographer.setPaused(originalPaused);
         }
+    }
+
+    @Test public void bootModeLiveStartsLiveOnlyOncePerBoot()throws Exception{
+        Settings.Global.putInt(ctx.getContentResolver(),Settings.Global.BOOT_COUNT,41);
+        BootMode.set(ctx,BootMode.LIVE);
+        assertEquals(BootMode.LIVE,BootMode.get(ctx));
+        open(null);
+        Intent launch=shadowOf(a).getNextStartedActivity();
+        assertNotNull("boot should start live",launch);
+        assertEquals("tv.c3s.guide.live",launch.getComponent().getPackageName());
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_TASK_ON_HOME,launch.getFlags());
+        assertNull(shadowOf(a).getNextStartedActivity());
+        // Returning from live (onPause -> onResume) must stay on 轻桌面.
+        controller.pause().resume();waitForUI(400);
+        assertNull("Back to desktop must not bounce into live",shadowOf(a).getNextStartedActivity());
+        assertEquals("腾讯视频",root.findFocus().getContentDescription());
+        // A recreated Home in the same boot does not route again.
+        controller.close();controller=null;
+        open(null);
+        assertNull("same boot routes only once",shadowOf(a).getNextStartedActivity());
+        // The next boot (BOOT_COUNT changes) routes once again.
+        Settings.Global.putInt(ctx.getContentResolver(),Settings.Global.BOOT_COUNT,42);
+        controller.close();controller=null;
+        open(null);
+        Intent again=shadowOf(a).getNextStartedActivity();
+        assertNotNull("next boot starts live again",again);
+        assertEquals("tv.c3s.guide.live",again.getComponent().getPackageName());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void switchingBootModeAtRuntimeWaitsForTheNextBoot()throws Exception{
+        Settings.Global.putInt(ctx.getContentResolver(),Settings.Global.BOOT_COUNT,51);
+        open(null);
+        assertNull(shadowOf(a).getNextStartedActivity());
+        // Same Home instance resumes after the settings page changed the choice: stay put.
+        BootMode.set(ctx,BootMode.LIVE);
+        controller.pause().resume();waitForUI(300);
+        assertNull("changing the choice must not jump away immediately",shadowOf(a).getNextStartedActivity());
+        assertEquals("腾讯视频",root.findFocus().getContentDescription());
+        // A fresh Home on the next boot consumes the new choice exactly once.
+        Settings.Global.putInt(ctx.getContentResolver(),Settings.Global.BOOT_COUNT,52);
+        controller.close();controller=null;open(null);
+        Intent launch=shadowOf(a).getNextStartedActivity();
+        assertNotNull(launch);
+        assertEquals("tv.c3s.guide.live",launch.getComponent().getPackageName());
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void bootModeHomeKeepsDesktopAndDoesNotStartLive()throws Exception{
+        Settings.Global.putInt(ctx.getContentResolver(),Settings.Global.BOOT_COUNT,41);
+        ctx.getSharedPreferences(BootMode.FILE,0).edit().putString(BootMode.KEY,BootMode.HOME).commit();
+        open(null);
+        assertNull(shadowOf(a).getNextStartedActivity());
+        assertEquals("腾讯视频",root.findFocus().getContentDescription());
+        controller.pause().resume();waitForUI(200);
+        assertNull(shadowOf(a).getNextStartedActivity());
+    }
+    @Test public void settingsPageTransferHelperAndSystemEntriesRemainReachable()throws Exception{
+        // 传安装包/开屏助手/系统设置 are no longer home buttons; the 设置 page owns them.
+        open(null,false);
+        press(UP);press(RIGHT);press(RIGHT);press(RIGHT);
+        assertSame(tool(2),root.findFocus());
+        press(OK);
+        Intent settings=shadowOf(a).getNextStartedActivity();
+        assertEquals(LauncherSettings.class.getName(),settings.getComponent().getClassName());
     }
 }
