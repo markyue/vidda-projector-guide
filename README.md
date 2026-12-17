@@ -2,21 +2,26 @@
 
 **把 Vidda C3S 的主页，换成一张干净、顺手、可回退的极光桌面。**
 
-**社区版 v1.3.5**　参考机型 Vidda C3S（Android 14）　MIT 开源　默认无需 root　独立社区项目
+**新版已实装聚合搜索：一个搜索框，直达腾讯、优酷、爱奇艺/华数与芒果。**
+
+**当前公开发行包 v1.3.5**　参考机型 Vidda C3S（Android 14）　MIT 开源　默认无需 root　独立社区项目
 
 ![轻桌面渲染示例，使用演示应用和模拟天气](docs/home.png)
 
 *测试环境生成的示意图。预览中的应用图案为原创示例。安装后使用电视上各应用提供的横幅或图标，首次查看天气时自行选择城市。*
 
-**五个值得试的理由**
+**为什么值得试**
 
+- **一个搜索框，直达四家（新版已实装）**　暗色 tvOS / HIG 风格搜索页，带热搜与「猜你想搜」联想词、3×12 屏幕键盘和 2:3 海报卡片结果。搜到就能去对应的正版客户端：腾讯 → 云视听极光详情，优酷 → 酷喵详情，爱奇艺/华数 → 聚好看原厂详情（简介、选集），芒果 → 聚好看内置播放器（带选集）。桌面中央还有「搜索电影、电视剧、综艺」玻璃胶囊快捷条；收藏应用按一次上即到，遥控器搜索键/爱心键可直接呼出。运行时只需普通应用权限，**不依赖 root**。需要自备有效的聚好看登录会话（不随仓库或安装包分发；未配置时搜索条与快捷键自动隐藏），实际内容与播放权益以各平台为准。详见[聚合搜索说明](docs/Search.md)。
 - **更顺手的轻桌面**　首排最多六个常用应用，只留图标；按下平滑展开其他应用，长按确定可以整理顺序。时钟和天气支持五档字号、五档字重。首排或顶栏按一次返回，整片原创极光、雪山与湖面就是全屏动态屏保。也可以按需导入与 Mac 同款的洛杉矶夜景 4K 航拍。
 - **4K 面板上的 4K 图形层**　在 C3S 上，轻桌面、影视直达、开屏助手、选城页和轻直播界面自动按 3840×2160 重新绘制；窗口、布局与遥控仍是 1920×1080，未改全局分辨率。系统设置及其它 App 不在这一层内。
 - **RAYN 天气与极简离线日常**　v1.3.5 随包附带 RAYN 天气改版；首页天气组件跟随 RAYN 里选定的城市，数据来自免费的 Open-Meteo。桌面平时不联网，只有「传安装包」页面临时开启局域网端口；日常使用无需电脑常开。
 - **轻直播，不内置任何源**　导入自己有权使用的 M3U、TXT 或可选 HTTPS 订阅。支持分组、收藏、返回上一台、同频道多线路切换，还能查看分辨率、实际渲染帧率、声道、估算码率与缓冲。新安装的频道列表为空。
 - **先试开，再切换**　四个同签名的社区 APK 附带发布证书、SHA-256 与离线部署包。可把仓库交给本机智能体，按手册核对机型、预演安装、试开验收；切换默认主屏前保留原主屏与开机记录，覆盖升级保留应用数据，按记录恢复。原厂影视和系统设置保留。
 
-**下载与文档**　[离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) · [四个 APK](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)
+**下载与文档**　[v1.3.5 离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) · [四个 APK](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5) · [聚合搜索说明](docs/Search.md) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)
+
+**版本提示**　当前公开发行包为 v1.3.5。聚合搜索已进入[社区版主分支](https://github.com/markyue/vidda-projector-guide/tree/main/home)，已集成搜索页、中央快捷条、功能开关与遥控快捷键；[正式发行包](https://github.com/markyue/vidda-projector-guide/releases/latest)将在下一个版本中打包。会话与功能的配置方法见[聚合搜索说明](docs/Search.md)。
 
 **v1.3.5 版本说明**　v1.3.5 随包附带 `C3S-Rayn-1.3.5.apk`，首页天气跟随 RAYN。轻桌面新增设置页，可将开机进入设为轻桌面或看电视直播；「传安装包」页面新增局域网地址二维码，手机扫码即可上传 APK。卡片菜单可卸载应用；可选播放软件按需安装，只给软件，**不提供节点、订阅、接口或直播源**。
 
@@ -28,11 +33,11 @@
 
 **可选播放软件**　按需安装 Happ（代理工具）、SmartTube（YouTube 电视客户端）和聚合播放器（影视TV、TVBox、影视仓等）：部署时智能体会主动问一次，有需求才装。只给软件，**不提供节点、订阅、接口或直播源**。详见[可选播放软件](docs/Apps.md)。
 
-## 新增：聚合搜索（社区版主分支已移植；正式 Release 仍为 v1.3.5，待下个版本打包）
+## 新版已实装：聚合搜索
 
-一个新的应用内搜索入口：顶部胶囊搜索框 + 热搜/联想词 + 屏幕键盘 + 海报卡片结果，一条搜索可直达腾讯（云视听极光）、优酷（酷喵）、爱奇艺/华数（聚好看原厂详情页，简介/选集）与芒果（聚好看直启播放）。桌面视觉中央新增搜索快捷条，遥控器搜索键/爱心键可直接呼出；设置里提供中央搜索框、热搜推荐、遥控器快捷键、电视直播优先、时钟与天气等开关。运行时为普通应用权限，**不依赖 root**；需要自备有效的聚好看登录会话（`jhk_session.json` 不入库；未配置时中央搜索条与遥控搜索快捷键自动隐藏，配置方法见 docs/Search.md）。
+一个新的应用内搜索入口：顶部胶囊搜索框 + 热搜/联想词 + 屏幕键盘 + 海报卡片结果，一条搜索可直达腾讯（云视听极光）、优酷（酷喵）、爱奇艺/华数（聚好看原厂详情页，简介/选集）与芒果（聚好看直启播放）。桌面视觉中央新增搜索快捷条，遥控器搜索键/爱心键可直接呼出；设置里提供中央搜索框、热搜推荐、遥控器快捷键、电视直播优先、时钟与天气等开关。运行时为普通应用权限，**不依赖 root**；需要自备有效的聚好看登录会话（`jhk_session.json` 不入库；未配置时中央搜索条与遥控搜索快捷键自动隐藏，配置方法见 [聚合搜索说明](docs/Search.md)）。
 
-当前界面是第一版实现，后续会继续优化视觉与交互。详细功能、会话配置与限制见 [聚合搜索说明](docs/Search.md)。
+聚合搜索已移植到社区版主分支 `home/`，界面与交互会在后续版本继续优化；**当前正式发行包仍为 v1.3.5，聚合搜索将在下个社区版本打包发布**。详细功能、会话配置与限制见 [聚合搜索说明](docs/Search.md)。
 
 ## 把仓库链接交给智能体
 
@@ -75,6 +80,7 @@
 | 换图标 | 默认用已装应用的横幅或图标。[本地导入](docs/Icons.md#本机导入)后，在卡片按菜单选「读取自选图标」。选「恢复应用图标」立即切回，文件保留 |
 | 选天气、调时钟 | 在首张卡片按上。确定查看预报，再按确定选城。天气聚焦时按左，上下切换字重与字号，左右预览五档，确定保存或返回取消 |
 | 看风景 | 首排或顶栏短按返回进入全屏，按一次确定只唤醒。默认闲置约 45 秒开始动态背景，约 60 秒进入屏保。[切换航拍](docs/Wallpaper.md) |
+| 搜电影、电视剧或综艺 | 桌面中央「搜索电影、电视剧、综艺」快捷条按确定进入；也可在收藏应用上按一次上到达。带搜索/收藏键的遥控器可直接呼出。需已配置有效的聚好看会话；相关入口可在设置中单独开关 |
 | 找电影、电视剧或综艺 | 在顶栏选择「影视点播」，移到「影片分类」，上下选分类，按确定打开。实际入口取决于本机客户端 |
 | 看直播 | 按顶栏的「看电视」直接进入轻直播。初始无频道、线路或默认订阅。请[导入自己有权使用的 M3U、TXT 或 HTTPS 订阅](docs/Live.md) |
 | 改开机进入或其它入口 | 顶栏「设置」里切换开机进入轻桌面/看电视直播，或进入传安装包、开屏助手、系统设置 |
@@ -93,9 +99,11 @@
 
 ## English
 
-A Chinese-language launcher for the Hisense Vidda C3S on Android 14. Pin up to six apps, set clock size and weight, open the original video client or use the included silent aurora screensaver. Home stays offline except a temporary LAN upload page while the 传安装包 screen is open. Weather uses a separate service and stays off until configured. The standalone live player supports Android 8.0 and up. **No channels, stream URLs or default subscriptions are included.**
+A Chinese-language launcher for the Hisense Vidda C3S on Android 14. Pin up to six apps, set clock size and weight, open the original video client or use the included silent aurora screensaver. Weather uses RAYN and Open-Meteo. The launcher does not need a computer running; its own screens stay offline apart from a temporary LAN upload page while 传安装包 is open. The standalone live player supports Android 8.0 and up. **No channels, stream URLs, default subscriptions or login sessions are included.**
 
-1. Get the [offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) or the [three signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5). Verify [SHA-256](release/1.3.5/SHA256SUMS) and [certificate](release/1.3.5/manifest.json). Install Weather, Live, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
+**New on the community main branch:** aggregated search with hot queries, suggestions, an on-screen keyboard and poster results. One query leads to Tencent / 云视听极光, Youku / 酷喵, iQIYI or Huashu through the original Juhaokan details, or Mango through the original player. A central search dock and remote shortcuts can be toggled in Settings. It runs with ordinary app permissions and does not require root, but needs an owner-supplied, valid Juhaokan session that is not bundled. Without it, the search dock and shortcuts stay hidden. Availability and playback rights depend on the providers as well as installed app versions. The source is ported to `main`; the **latest public release is still v1.3.5 without this feature**, and the next community release will package it. See [Search](docs/Search.md).
+
+1. Get the [v1.3.5 offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) or the [four signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5). Verify [SHA-256](release/1.3.5/SHA256SUMS) and [certificate](release/1.3.5/manifest.json). Install Weather, Live, RAYN, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
 2. Try the launcher and check Settings, playback and Back before selecting it as HOME. Check the boot input, Android HOME role and firmware boot property separately. A Direct Boot landscape with a clock may appear before unlock. Firmware determines what appears first. Keep the stock video host and Settings enabled.
 3. Hold OK to reorder apps. Move down to show more apps and up to return. On Weather, press Left to adjust the size and weight of the clock. Back on the home row or toolbar starts the full-screen video. Press OK once to wake without opening an app.
 
