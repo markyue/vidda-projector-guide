@@ -26,4 +26,18 @@
   ```
   或在自建 APK 时把它放到 `home/src/main/assets/jhk_session.json`（不进 Git）。文件结构见私有仓库的 `app/assets/jhk_session.template`（`{"params": {...}, "secret": "..."}`）。也可用 `adb run-as` 写入应用内部 `files/jhk_session.json`。配置后回到桌面（或重启应用）即可看到中央搜索条；文件缺失时搜索页会提示未配置会话。
 - 腾讯/优酷的跳转与聚好看的直启依赖目标 App 当前导出的组件或 URL scheme；固件或 App 升级后可能变化，需要重新适配。
-- 界面与交互还会继续优化；社区 Release 打包/署名发布进展以仓库 Release 为准。
+- 界面与交互还会继续优化；已随社区版 [v1.3.6 Release](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.6) 发布。
+
+## 给部署智能体的检查清单
+
+搜索是**可选增强**。部署 v1.3.6 时不要为搜索重打包、重签 APK；没有会话就保持默认隐藏，桌面其余功能不受影响。
+
+1. **先装包、切主屏、验桌面**：按现有部署流程安装四包；确认中央搜索条是否出现（有会话才会出现）。
+2. **同机已有会话**：把机主提供的 `jhk_session.json` 推到 `/sdcard/Android/data/tv.c3s.guide.home/files/jhk_session.json`（见上），重启轻桌面 → 出现中央搜索条、点开有热搜词即成功。推文件不需要 root。
+3. **新设备/新账号现抓会话**：
+   - 需要目标机可 ADB 且已授权、已有可用的 root 通道（按机主授权与本地 root 工具执行；公开文档不包含提权方法）、聚好看已登录有效账号（会员权益以账号与片源实际为准）、设备联网且时间正常。
+   - 需要从聚好看（`com.jamdeo.tv.vod`）私有数据/运行态提取两部分：`params`（`accessToken` 及 `deviceId`、`customerId`、`license`、`appVersion`、`mac` 等公共参数）与 `secret`（HiCloud 请求签名密钥；`sign_params = Base64(MD5(canonical& + secret))`，只有 token 不够）。
+   - 会话绑定账号与设备，**不能拿别的设备或过期会话复用**；普通应用无权读这些数据，所以无 root 时无法自动现抓，只能由机主提供已抓好的会话，或搜索保持隐藏。
+   - 抓取由机主自行执行并自行保管：凭据不入 Git、不转发第三方、不打印明文、不写入公开日志/截图；过期需按同一流程更新。
+4. **验收**：重启桌面 → 中央搜索条出现 → 进入搜索页能看到热搜词；若提示“未配置聚好看会话/加载搜索凭据失败”，检查文件路径、文件格式（`params` + `secret`）和会话是否有效。之后试搜一个词并点一张结果确认路由。
+5. **边界**：搜索依赖聚好看接口与登录态；腾讯/优酷跳转、聚好看直启播放依赖目标 App 当前 exported 组件/scheme，固件或 App 升级后可能需要重新适配。
