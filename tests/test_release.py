@@ -50,7 +50,8 @@ class ReleaseTest(unittest.TestCase):
             return {e.get(AND+"name") for e in manifests[mod].findall("uses-permission")}
         permission = deploy.WEATHER+".permission.BRIEF"
         self.assertEqual({permission, "android.permission.INTERNET",
-                          "android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.REQUEST_DELETE_PACKAGES"},
+                          "android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.REQUEST_DELETE_PACKAGES",
+                          "com.qhwork.rayn.permission.PLACE"},
                          permissions("home"))
         self.assertEqual("signature", manifests["weather"].find("permission").get(AND+"protectionLevel"))
         self.assertEqual(permission, manifests["weather"].find(".//service").get(AND+"permission"))

@@ -29,3 +29,7 @@
 ## English
 
 Original project code and documentation are MIT licensed. Third-party licenses and network service terms still apply. See the attribution files linked above. The free weather service configuration is intended for personal, non-commercial use. The launcher stays offline except a temporary LAN upload page (传安装包) while open; weather uses its separate service. Accessibility features are optional. Weather and playback contact the providers selected by the user or described above. The bundled aurora animation is original MIT-licensed work. C3S UI Medium is a renamed subset of Noto Sans SC under the SIL OFL 1.1. No third-party clips, icon packs, channel catalogs, subscriptions, credentials or playback rights are distributed.
+
+## RAYN 天气
+
+`C3S-Rayn-1.3.5.apk` 是 [QHWORK RAYN](https://github.com/qh-work/RAYN) 的 Android 版改版（MIT License，Copyright (c) 2026 QHWORK）。本社区版只改了：关闭实时背景模糊、焦点几何缓存、滚动门控、Android WebView 上的 hover 阴影、以及把选中的城市坐标只读地提供给同发布证书的轻桌面。天气预报由 Open-Meteo 提供；地图、月相、雷达等数据与图片的来源和许可见压缩包内 RAYN 的 NOTICE。它不包含任何和风天气代码或凭据。

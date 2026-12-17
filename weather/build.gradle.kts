@@ -8,8 +8,8 @@ android {
         applicationId = "tv.c3s.guide.weather"
         minSdk = 34
         targetSdk = 34
-        versionCode = 10304
-        versionName = "1.3.4"
+        versionCode = 10305
+        versionName = "1.3.5"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

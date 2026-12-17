@@ -38,6 +38,7 @@ final class WeatherFetch {
     private volatile boolean stopped;
     private final boolean caiyun;
     WeatherFetch(){source=this::get;caiyun=true;}
+    WeatherFetch(boolean caiyun){source=this::get;this.caiyun=caiyun;}
     WeatherFetch(Source fake){source=fake;caiyun=false;}
     void cancel(){
         stopped=true;

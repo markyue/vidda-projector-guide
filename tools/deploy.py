@@ -18,8 +18,8 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.3.4"
-VERSION_CODE = 10304
+VERSION = "1.3.5"
+VERSION_CODE = 10305
 # Explicitly reviewed releases only. Never infer upgrade eligibility from
 # a lower version name, an arbitrary directory or a package name alone.
 # SHA-256 of each original manifest.json, LF line endings.

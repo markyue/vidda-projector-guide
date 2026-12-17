@@ -1,8 +1,8 @@
 # Vidda 投影轻桌面与轻直播
 
-**社区版 v1.3.4**　首排最多六个应用，按下平滑展开其他应用。时钟和天气可调字号，首排或顶栏按一次返回就能进入全屏风景。默认使用原创极光。也可以在电脑上按需导入与 Mac 同款的洛杉矶夜景 4K 航拍。轻桌面平时不联网（仅「传安装包」页面在局域网临时开上传端口），日常使用无需电脑常开。**4K 面板上自动启用 4K 桌面图形层**：桌面、影视直达、开屏助手、选城页和轻直播界面按 3840×2160 重新绘制；窗口与遥控仍是 1920×1080，未改全局分辨率。
+**社区版 v1.3.5**　首排最多六个应用，按下平滑展开其他应用。时钟和天气可调字号，首排或顶栏按一次返回就能进入全屏风景。默认使用原创极光。也可以在电脑上按需导入与 Mac 同款的洛杉矶夜景 4K 航拍。轻桌面平时不联网（仅「传安装包」页面在局域网临时开上传端口），日常使用无需电脑常开。**4K 面板上自动启用 4K 桌面图形层**：桌面、影视直达、开屏助手、选城页和轻直播界面按 3840×2160 重新绘制；窗口与遥控仍是 1920×1080，未改全局分辨率。
 
-**[下载离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.4/c3s-guide-1.3.4-offline.zip) · [三个 APK](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.4) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)**
+**[下载离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) · [四个 APK](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5) · [智能体部署手册](AGENTS.md) · [安装与恢复](docs/Install.md) · [English](#english)**
 
 ![轻桌面渲染示例，使用演示应用和模拟天气](docs/home.png)
 
@@ -10,7 +10,7 @@
 
 **4K 桌面**　在 `vendor.display-size=3840x2160` 的 4K 面板上，轻桌面自动把全部自己的界面画进 3840×2160 的 4K 图形层（`is4kGraphicLayer=true`，Display Region 也切到 3840×2160）；没有这个层时仍是 1920×1080。系统设置和其它 App 不在这一层内。详见[桌面文档](docs/Launcher.md#4k-桌面图形层)。
 
-**v1.3.4 主要是性能优化**　4K 图形层下同样 24 键 sweep：jank 从 112/224（50%）降到 1/494（0.2%），p50 帧时间 57→14ms；按键到呈现 132.6→48.8ms（原桌面 48.6ms）。做法：跳过被壁纸盖住的 base 渐变、壁纸+shade 预合成一张位图、货架缓存为 2× 位图、未聚焦卡面的连续曲率（squircle）整张烘焙为 2× 位图（聚焦/动画卡仍走原矢量路径，曲率不变）。详见[桌面文档](docs/Launcher.md#绘制性能v132)。
+**v1.3.5 新增 RAYN 天气**　首页天气组件改为**跟随 RAYN 天气**：随包附带 `C3S-Rayn-1.3.5.apk`；城市选择在 RAYN 里，首页组件的城市和数据（Open-Meteo，免费）自动同步；在首页天气上按确认或菜单键直接打开 RAYN，组件本身不再有独立的城市菜单。RAYN 也可单独安装（Android 14+，需系统 WebView 108+）。天气数据由 Open-Meteo 提供。
 
 **遥控器菜单可卸载应用**　在首页或「更多应用」的卡片按菜单选「卸载应用」，经系统卸载确认后直接卸载。顶栏的「传安装包」打开局域网传输页：手机浏览器打开页面地址，上传 APK 后调起系统安装确认。不提供节点、订阅或接口。
 
@@ -31,18 +31,19 @@
 ## 选择安装方式
 
 - **用智能体或电脑**　解压离线部署包，进入含 `AGENTS.md` 和 `apks/` 的目录，从[部署手册](AGENTS.md)开始。包含源码、手册、三包和校验清单。准备好 Python 3.9+ 和 Android SDK Platform-Tools 后，安装过程无需访问 GitHub。支持的固件可请求打开调试设置，机主在投影端开启调试、配对并确认授权。
-- **用 U 盘**　若设备允许侧载，按下表顺序安装，再[试开与验收](docs/Install.md#不用电脑)。核对 [APK 的 SHA-256](release/1.3.4/SHA256SUMS) 和[社区签名证书](release/1.3.4/manifest.json)。三个应用使用同一发布证书。
+- **用 U 盘**　若设备允许侧载，按下表顺序安装，再[试开与验收](docs/Install.md#不用电脑)。核对 [APK 的 SHA-256](release/1.3.5/SHA256SUMS) 和[社区签名证书](release/1.3.5/manifest.json)。四个应用使用同一发布证书。
 - **从旧版升级**　部署工具可识别 v1.0.0、v1.0.1、v1.0.2、v1.1.0、v1.2.0、v1.3.0、v1.3.1 和 v1.3.2 的原始发行包。重新建立本轮记录，同时保留最早的主屏记录。覆盖升级保留应用数据，恢复本轮设置不会降级。遇到签名或摘要不一致时停止，保留原安装。
 
 | 直接下载 | 功能 | 系统要求 |
 | --- | --- | --- |
-| [轻桌面天气](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.4/C3S-Weather-1.3.4.apk) | 由桌面按需调用。手动选城、按网络估算或关闭，无独立图标 | Android 14+ |
-| [轻直播](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.4/C3S-Live-1.3.4.apk) | 选台、收藏、同频道多线路切换、查看码率与缓冲。可单独安装 | Android 8.0+ |
-| [轻桌面](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.4/C3S-Home-1.3.4.apk) | 主屏、时钟、动态屏保、影视直达、可选开屏助手与退出确认 | Android 14+ |
+| [轻桌面天气](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/C3S-Weather-1.3.5.apk) | 由桌面按需调用。手动选城、按网络估算或关闭，无独立图标 | Android 14+ |
+| [轻直播](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/C3S-Live-1.3.5.apk) | 选台、收藏、同频道多线路切换、查看码率与缓冲。可单独安装 | Android 8.0+ |
+| [RAYN 天气](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/C3S-Rayn-1.3.5.apk) | 完整天气页；桌面天气组件的城市与数据跟随它。可单独安装 | Android 14+，系统 WebView 108+ |
+| [轻桌面](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/C3S-Home-1.3.5.apk) | 主屏、时钟、动态屏保、影视直达、可选开屏助手与退出确认 | Android 14+ |
 
 **给本机智能体的示例指令**
 
-> 请按 markyue/vidda-projector-guide 的 v1.3.4 [部署手册](https://github.com/markyue/vidda-projector-guide/blob/v1.3.4/AGENTS.md)，给我指定的一台 Vidda C3S 部署三包。先核对设备、空闲状态和安装包，保存原主屏和开机属性。授权弹窗交给我。试开验证设置、播放和返回，通过后再切换默认主屏。帮我检查天气、排序、时钟、屏保和影视直达，主动问我是否选用 Mac 同款 4K 洛杉矶夜景。没有自备直播清单就留空。保留原厂影视和系统设置，暂不精简或重启。最后说明实测结果、未验证项和恢复方法。
+> 请按 markyue/vidda-projector-guide 的 v1.3.5 [部署手册](https://github.com/markyue/vidda-projector-guide/blob/v1.3.5/AGENTS.md)，给我指定的一台 Vidda C3S 部署三包。先核对设备、空闲状态和安装包，保存原主屏和开机属性。授权弹窗交给我。试开验证设置、播放和返回，通过后再切换默认主屏。帮我检查天气、排序、时钟、屏保和影视直达，主动问我是否选用 Mac 同款 4K 洛杉矶夜景。没有自备直播清单就留空。保留原厂影视和系统设置，暂不精简或重启。最后说明实测结果、未验证项和恢复方法。
 
 需要自定义时可再附一句。
 
@@ -73,7 +74,7 @@
 
 A Chinese-language launcher for the Hisense Vidda C3S on Android 14. Pin up to six apps, set clock size and weight, open the original video client or use the included silent aurora screensaver. Home stays offline except a temporary LAN upload page while the 传安装包 screen is open. Weather uses a separate service and stays off until configured. The standalone live player supports Android 8.0 and up. **No channels, stream URLs or default subscriptions are included.**
 
-1. Get the [offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.4/c3s-guide-1.3.4-offline.zip) or the [three signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.4). Verify [SHA-256](release/1.3.4/SHA256SUMS) and [certificate](release/1.3.4/manifest.json). Install Weather, Live, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
+1. Get the [offline deployment ZIP](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.5/c3s-guide-1.3.5-offline.zip) or the [three signed APKs](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.5). Verify [SHA-256](release/1.3.5/SHA256SUMS) and [certificate](release/1.3.5/manifest.json). Install Weather, Live, then Home. The [agent guide](AGENTS.md) covers a single owner-authorized target, backups, upgrades and recovery. The owner handles [pairing and permission prompts](docs/Debugging.md#english-summary) on the TV.
 2. Try the launcher and check Settings, playback and Back before selecting it as HOME. Check the boot input, Android HOME role and firmware boot property separately. A Direct Boot landscape with a clock may appear before unlock. Firmware determines what appears first. Keep the stock video host and Settings enabled.
 3. Hold OK to reorder apps. Move down to show more apps and up to return. On Weather, press Left to adjust the size and weight of the clock. Back on the home row or toolbar starts the full-screen video. Press OK once to wake without opening an app.
 

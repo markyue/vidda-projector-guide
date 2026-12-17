@@ -11,6 +11,10 @@ import tv.c3s.guide.forecast.CityBook;
 final class SkyClient {
     interface Listener {void show(Sky reading,boolean busy);}
     static final String FILE="local_weather";
+    static final int RAY=-3;             // city comes from the RAYN weather app
+    private static final String RAY_URI="content://com.qhwork.rayn.place/";
+    private int rayLat, rayLon;
+    private boolean allowed(int key){return key==RAY || CityBook.enabled(key);}
     private final Context context;
     private final Listener listener;
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -34,12 +38,34 @@ final class SkyClient {
         if(!ready)changedBeforeReady=true;else saveChoice();
         if(visible){quietUntil=0;pulse();present();}
     }
+    /** Follow the city chosen inside RAYN. Coordinates are rounded to 0.1 degree (same unit the service uses). */
+    void ray(String name,int latE1,int lonE1){
+        if(closed || name==null || !Sky.nameAllowed(name) || latE1<-900 || latE1>900 || lonE1<-1800 || lonE1>1800)return;
+        if(selection==RAY && name.equals(city) && latE1==rayLat && lonE1==rayLon)return;
+        if(current!=null)current.release();
+        scheduled=false;ui.removeCallbacks(check);
+        selection=RAY;city=name;rayLat=latE1;rayLon=lonE1;
+        fetched=attempt=0;reading=null;
+        if(!ready)changedBeforeReady=true;else saveChoice();
+        if(visible){quietUntil=0;pulse();present();}
+    }
+    private String[] rayPlace(){
+        try(android.database.Cursor c=context.getContentResolver().query(android.net.Uri.parse(RAY_URI),
+                new String[]{"name","latE1","lonE1"},null,null,null)){
+            if(c==null || !c.moveToFirst())return null;
+            String n=c.getString(0); int la=c.getInt(1), lo=c.getInt(2);
+            if(!Sky.nameAllowed(n) || la<-900 || la>900 || lo<-1800 || lo>1800)return null;
+            return new String[]{n,String.valueOf(la),String.valueOf(lo)};
+        }catch(RuntimeException absent){return null;}
+    }
     private void saveChoice(){
         if(prefs==null)return;
         SharedPreferences file=prefs;
         int code=selection;String label=city;
+        int la=rayLat,lo=rayLon;
         lane.execute(()->{
-            try{file.edit().clear().putInt("selection",code).putString("place",label).apply();}
+            try{file.edit().clear().putInt("selection",code).putString("place",label)
+                .putInt("rayLat",la).putInt("rayLon",lo).apply();}
             catch(RuntimeException ignored){}
         });
     }
@@ -54,7 +80,13 @@ final class SkyClient {
         if(closed)return;
         visible=true;
         quietUntil=SystemClock.uptimeMillis()+2100;
-        if(started){pulse();present();return;}
+        if(started){
+            lane.execute(()->{
+                String[] p=rayPlace();
+                if(p!=null)ui.post(()->{if(!closed)ray(p[0],Integer.parseInt(p[1]),Integer.parseInt(p[2]));});
+            });
+            pulse();present();return;
+        }
         started=true;
         lane.execute(()->{
             SharedPreferences file=null;
@@ -63,19 +95,25 @@ final class SkyClient {
                 file=context.getSharedPreferences(FILE,Context.MODE_PRIVATE);
                 key=file.getInt("selection",CityBook.ASK);
                 label=file.getString("place","");
+                int la=file.getInt("rayLat",0),lo=file.getInt("rayLon",0);
+                String[] ray=rayPlace();
+                if(ray!=null){key=RAY;label=ray[0];la=Integer.parseInt(ray[1]);lo=Integer.parseInt(ray[2]);}
+                if(key==RAY && !Sky.nameAllowed(label))key=CityBook.ASK;
                 if(key>0 && !Sky.nameAllowed(label))key=CityBook.ASK;
-                if(!CityBook.enabled(key) && key!=CityBook.OFF)key=CityBook.ASK;
-                if(CityBook.enabled(key))cached=Sky.read(file.getString("data",""),System.currentTimeMillis());
-                if(key>0 && cached!=null && !cached.city.equals(label))cached=null;
+                if(key!=RAY && !CityBook.enabled(key) && key!=CityBook.OFF)key=CityBook.ASK;
+                if(allowed(key))cached=Sky.read(file.getString("data",""),System.currentTimeMillis());
+                if((key>0 || key==RAY) && cached!=null && !cached.city.equals(label))cached=null;
                 success=file.getLong("fetched",0);failed=file.getLong("failed",0);
+                rayLat=la;rayLon=lo;
             }catch(RuntimeException ignore){}
             final Sky data=cached;final SharedPreferences store=file;
             final long when=success,retry=failed;final int code=key;final String place=label;
+            final int finalLat=rayLat,finalLon=rayLon;
             ui.post(()->{
                 if(closed)return;
                 prefs=store;ready=true;
                 if(changedBeforeReady){changedBeforeReady=false;saveChoice();}
-                else{selection=code;city=code>0?place:"";reading=data;fetched=when;attempt=retry;}
+                else{selection=code;city=code>0||code==RAY?place:"";rayLat=finalLat;rayLon=finalLon;reading=data;fetched=when;attempt=retry;}
                 pulse();present();
             });
         });
@@ -90,7 +128,7 @@ final class SkyClient {
         pulse();present();
     }
     void pulse(){
-        if(!visible || closed || !ready || !CityBook.enabled(selection))return;
+        if(!visible || closed || !ready || !allowed(selection))return;
         long now=System.currentTimeMillis();
         if(reading!=null && !reading.usable(now)){reading=null;present();}
         if(current!=null || scheduled || Sky.until(now,fetched,attempt,reading,interactive)>0)return;
@@ -98,7 +136,7 @@ final class SkyClient {
         ui.postAtTime(check,interactive?SystemClock.uptimeMillis():quietUntil);
     }
     private void start(){
-        if(!visible || closed || !scheduled || !CityBook.enabled(selection))return;
+        if(!visible || closed || !scheduled || !allowed(selection))return;
         if(!interactive && SystemClock.uptimeMillis()<quietUntil){ui.postAtTime(check,quietUntil);return;}
         scheduled=false;
         Flight f=new Flight();
@@ -144,7 +182,12 @@ final class SkyClient {
             if(!Sky.PROVIDER.equals(name.getPackageName()) || !Sky.SERVICE.equals(name.getClassName())){
                 done(null);return;
             }
-            Message request=Message.obtain(null,Sky.READ);request.arg1=selection;
+            Message request=Message.obtain(null,Sky.READ);
+            request.arg1=selection==RAY?CityBook.NETWORK:selection;
+            if(selection==RAY){
+                Bundle b=new Bundle();b.putString("rayName",city);b.putInt("rayLatE1",rayLat);b.putInt("rayLonE1",rayLon);
+                request.setData(b);
+            }
             request.replyTo=new Messenger(new Handler(Looper.getMainLooper(),reply->{
                 if(current!=this)return true;
                 Sky got=null;

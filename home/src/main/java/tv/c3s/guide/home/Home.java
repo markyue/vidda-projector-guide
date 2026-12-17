@@ -1249,7 +1249,8 @@ public final class Home extends Activity {
             return true;
         }
         if(key==KeyEvent.KEYCODE_MENU && focus==-5){
-            if(down && e.getRepeatCount()==0)cityMenu();
+            // The weather card has no menu of its own: city selection lives in RAYN.
+            if(down && e.getRepeatCount()==0)activate(-5);
             return true;
         }
         if(key==KeyEvent.KEYCODE_MENU || key==KeyEvent.KEYCODE_SETTINGS){
@@ -1317,6 +1318,15 @@ public final class Home extends Activity {
         }
         if(item==-5){
             move(-5);
+            Intent rayn=null;
+            try{rayn=getPackageManager().getLaunchIntentForPackage("com.qhwork.rayn");}catch(RuntimeException ignored){}
+            if(rayn!=null){
+                opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
+                try{startActivity(rayn.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+                catch(RuntimeException ex){cancelOpen();toast("无法打开 RAYN 天气");}
+                return;
+            }
+            // RAYN is not installed: keep the original weather behavior.
             if(expanded || !CityBook.enabled(climate.selected()) || !weather.hasData())cityMenu();
             else toggleWeather();
             return;

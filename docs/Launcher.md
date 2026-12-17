@@ -47,14 +47,14 @@
 - **4K 静帧**　`aerial-still.jpg` 接受 1920×1080 或 3840×2160（至多 8 MiB），4K 时生成的图标按 2× 解码。
 - **边界**　C3S 固件的 framework `config_maxUiWidth` 固定为 1920，普通 ADB 无法开启全局 4K UI；`wm size 3840x2160` 会被静默截回 1920。因此系统设置等其它 App 仍是 1080 窗口。
 
-## 绘制性能（v1.3.4）
+## 绘制性能（v1.3.5）
 
 4K 图形层下同样 24 键 sweep（animator_duration_scale=0.5，`dumpsys gfxinfo`）：
 
 | | jank | p50 | FrameCompleted | DisplayPresentTime |
 | --- | ---: | ---: | ---: | ---: |
 | v1.3.0/1 | 112/224（50%） | 57ms | 112.3ms | 132.6ms |
-| v1.3.4 | 1/494（0.2%） | 14ms | 28.3ms | 48.8ms |
+| v1.3.5 | 1/494（0.2%） | 14ms | 28.3ms | 48.8ms |
 | 海信原桌面 | 4–12% | 22–23ms | 22.2ms | 48.6ms |
 
 - 被壁纸完全盖住的 base 渐变不再绘制。

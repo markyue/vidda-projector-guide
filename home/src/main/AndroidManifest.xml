@@ -3,10 +3,12 @@
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <uses-feature android:name="android.software.leanback" android:required="false"/>
   <uses-permission android:name="tv.c3s.guide.weather.permission.BRIEF"/>
+  <uses-permission android:name="com.qhwork.rayn.permission.PLACE"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <queries>
+    <package android:name="com.qhwork.rayn"/>
     <package android:name="com.jamdeo.tv.vod"/>
     <package android:name="tv.c3s.guide.live"/>
     <package android:name="tv.c3s.guide.weather"/>

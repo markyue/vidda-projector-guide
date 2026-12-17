@@ -26,11 +26,21 @@ public final class WeatherService extends Service {
     }
     private boolean receive(Message m){
         if(!bound || m.what!=Sky.READ || m.replyTo==null || active!=null || !authorized(m.sendingUid))return true;
+        Bundle b=m.getData();
+        String rayName=b==null?null:b.getString("rayName");
+        if(rayName!=null){
+            int lat=b.getInt("rayLatE1",9999), lon=b.getInt("rayLonE1",9999);
+            if(!Sky.nameAllowed(rayName) || lat<-900 || lat>900 || lon<-1800 || lon>1800)return true;
+            HashMap<String,Object> place=new HashMap<>();
+            place.put("city",rayName);place.put("latE1",lat);place.put("lonE1",lon);
+            begin(m.replyTo,new WeatherFetch(false),CityBook.NETWORK,place);
+            return true;
+        }
         if(!CityBook.enabled(m.arg1))return true;
-        begin(m.replyTo,new WeatherFetch(),m.arg1);
+        begin(m.replyTo,new WeatherFetch(),m.arg1,null);
         return true;
     }
-    private void begin(Messenger reply,WeatherFetch call,int code){
+    private void begin(Messenger reply,WeatherFetch call,int code,HashMap<String,Object> given){
         active=call;
         expiry=()->finish(call,reply,"",true);
         ui.postDelayed(expiry,WeatherFetch.BUDGET_MS);
@@ -40,7 +50,8 @@ public final class WeatherService extends Service {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                 // Only a bundled key or the explicitly selected network mode can request data.
                 Sky result;
-                if(code==CityBook.NETWORK)result=call.read();
+                if(given!=null)result=call.read(given);
+                else if(code==CityBook.NETWORK)result=call.read();
                 else{
                     CityBook.City city=CityBook.read(getAssets().open("cities.tsv")).get(code);
                     if(city==null)throw new java.io.IOException();
