@@ -76,7 +76,7 @@ printf '%s\n' "$OUT"
 
 ```sh
 python3 tools/deploy.py fetch
-DIR="$HOME/.cache/vidda-c3s-guide/1.3.2"
+DIR="$HOME/.cache/vidda-projector-guide/1.3.2"
 if [ -d apks ]; then DIR=apks; fi
 for app in Weather Live Home; do
     apksigner verify --verbose --print-certs "$DIR/C3S-$app-1.3.2.apk" || exit 1

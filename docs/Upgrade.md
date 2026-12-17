@@ -1,21 +1,21 @@
 # 给已有社区版自动升级
 
-[智能体手册](../AGENTS.md) · [最新正式版](https://github.com/markyue/vidda-c3s-guide/releases/latest) · [安装与恢复](Install.md)
+[智能体手册](../AGENTS.md) · [最新正式版](https://github.com/markyue/vidda-projector-guide/releases/latest) · [安装与恢复](Install.md)
 
-> 给本机智能体发「请查 https://github.com/markyue/vidda-c3s-guide ，把我指定的投影仪升级到最新正式版，保留原配置」。已授权的目标和已确认的设置无需再问。
+> 给本机智能体发「请查 https://github.com/markyue/vidda-projector-guide ，把我指定的投影仪升级到最新正式版，保留原配置」。已授权的目标和已确认的设置无需再问。
 
 ## 先查正式版
 
 智能体在机主电脑上完成以下操作。先按 [AGENTS.md](../AGENTS.md) 核实已有授权、目标、空闲状态和恢复路径。不要在投影仪上安装常驻更新器。用户只要求查版本时只读检查，不执行写入。
 
-1. 查询仓库 [latest](https://github.com/markyue/vidda-c3s-guide/releases/latest) 的正式版本，忽略草稿和预发行版。已有最新正式版的目录可以直接复用。否则下载这个版本同名的离线 ZIP 和摘要，验完解压到新的私有工作目录。打开包内的 `AGENTS.md`，使用包内工具。不要长期固定旧标签，也不需要另建 Git 历史副本。
+1. 查询仓库 [latest](https://github.com/markyue/vidda-projector-guide/releases/latest) 的正式版本，忽略草稿和预发行版。已有最新正式版的目录可以直接复用。否则下载这个版本同名的离线 ZIP 和摘要，验完解压到新的私有工作目录。打开包内的 `AGENTS.md`，使用包内工具。不要长期固定旧标签，也不需要另建 Git 历史副本。
 2. 有本地 GitHub CLI 时可以用下面的取包示例。没有 CLI 时直接从正式发行页取相同的两个文件，用本机工具核对 SHA-256。离线环境只能核验手头版本，不能声称已联网查到最新。
 3. ZIP 内有全部三个已签名 APK，工具优先只读本地包。若从同一正式标签的源码运行，在实际升级时工具会自动补取缺少的本版 APK。
 
 ```sh
 set -eu
 umask 077
-REPO=markyue/vidda-c3s-guide
+REPO=markyue/vidda-projector-guide
 TAG="$(gh release view -R "$REPO" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')"
 printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
 V="${TAG#v}"

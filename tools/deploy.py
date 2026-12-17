@@ -32,8 +32,8 @@ HISTORY = {
     "1.3.0": (10300, "9dff150b78475420c5bf5944d61cb5728dfb1cf1b36cf7372e4c21251e0347ee"),
     "1.3.1": (10301, "f9c71673ee652a174a002246fb3100baca2742915b719f05e5f0a6466eb48d3e"),
 }
-BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
-CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION
+BASE = "https://github.com/markyue/vidda-projector-guide/releases/download/v" + VERSION + "/"
+CACHE = Path.home() / ".cache" / "vidda-projector-guide" / VERSION
 MANIFEST = ROOT / "release" / VERSION / "manifest.json"
 CERT = "878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b"
 WEATHER, LIVE, HOME = APPS = tuple("tv.c3s.guide." + x for x in ("weather", "live", "home"))

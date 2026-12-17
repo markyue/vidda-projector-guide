@@ -1,6 +1,6 @@
-# 给智能体的海信 Vidda C3S 部署手册
+# 给智能体的 Vidda 投影仪部署手册（参考机型 C3S）
 
-**社区版 v1.3.2 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.2) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
+**社区版 v1.3.2 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.2) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
 
 收到仓库链接后，先通读本页，包括第 10 节恢复步骤。目标是交付一套遥控器可用、能回到同一主页、保留原有视频播放能力的轻桌面。电脑只在部署或维护时使用。日常使用无需常开电脑。
 
@@ -45,7 +45,7 @@
 
 ## 1. 固定版本和运行环境
 
-1. 获取 v1.3.2 的[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.3.2/c3s-guide-1.3.2-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.3.2.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
+1. 获取 v1.3.2 的[离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.2/c3s-guide-1.3.2-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-projector-guide/archive/refs/tags/v1.3.2.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
 2. 以下命令适用于同一个 POSIX shell 终端。需要 Python 3.9 或更高版本，标准库即可。Windows 可用 `py -3`，把 `read -r IP` 等输入改为 PowerShell 的 `$IP = Read-Host` 等效语法，保留引号和路径权限。命令分开发起的智能体须在本机保留变量，不能假定不同工具进程共享 shell。
 3. 从 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 取得本机对应的 adb，将解压后的目录加入 PATH。尚未装 adb 时，下一节仍能请求打开设置页。安装预编译版无需 Java、Gradle、开发者私钥或 GitHub 登录。
 
@@ -166,7 +166,7 @@ python3 tools/deploy.py -s "$TARGET" install
 **通过条件**　三个文件均有 `SHA-256 OK`，再看预演的三个包。与[本版清单](release/1.3.2/manifest.json)和[校验值](release/1.3.2/SHA256SUMS)一致才继续。使用可信发行来源的清单。工具检查完整签名文件的摘要和清单内的证书标识，Android 在安装时验证签名。电脑已安装 Android Build-Tools 时，可[直接复核三个签名证书](docs/Build.md#核验-v131)。
 
 - 离线部署包默认读根目录 `apks/`。该目录存在时不会联网补包。目录或文件缺失、文件被改动时停止，重新获取完整的可信离线包。
-- 普通源码包默认用 `~/.cache/vidda-c3s-guide/1.3.2/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.2)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
+- 普通源码包默认用 `~/.cache/vidda-projector-guide/1.3.2/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-projector-guide/releases/tag/v1.3.2)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
 
 | 预演标识 | 含义 |
 | --- | --- |
