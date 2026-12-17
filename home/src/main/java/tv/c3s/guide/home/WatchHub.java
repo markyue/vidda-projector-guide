@@ -1,4 +1,5 @@
 package tv.c3s.guide.home;
+import tv.c3s.guide.display.UhdStage;
 
 import android.app.Activity;
 import android.content.ComponentName;
@@ -105,7 +106,10 @@ public final class WatchHub extends Activity {
         for(int i=0;i<items.length;i++){
             items[i]=new Item(i);root.addView(items[i],pos(LEFT,TOP,MAX_WIDTH,HEIGHT));
         }
-        setContentView(root);
+        UhdStage stage=new UhdStage(this);
+        stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(stage);
+        if(stage.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,backCallback);
     }

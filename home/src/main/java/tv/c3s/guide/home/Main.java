@@ -1,4 +1,5 @@
 package tv.c3s.guide.home;
+import tv.c3s.guide.display.UhdStage;
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.*;
@@ -121,7 +122,11 @@ public final class Main extends Activity {
         scale=Math.min(getResources().getDisplayMetrics().widthPixels/1920f,getResources().getDisplayMetrics().heightPixels/1080f);
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color("#112D3B"),color("#111E31"),color("#0C1423")}));
-        content.setPadding(px(144),px(77),px(118),px(56));setContentView(content);
+        content.setPadding(px(144),px(77),px(118),px(56));
+        UhdStage stage=new UhdStage(this);
+        stage.addView(content,new LinearLayout.LayoutParams(-1,-1));
+        setContentView(stage);
+        if(stage.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
         int full=LinearLayout.LayoutParams.MATCH_PARENT;
         content.addView(label("轻桌面     /     辅助功能",27,"#97B9C7",true),box(full,px(55)));
         content.addView(label("开屏助手",77,"#F4F8FB",true),box(full,px(124)));

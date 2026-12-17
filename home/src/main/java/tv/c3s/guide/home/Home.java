@@ -1,6 +1,7 @@
 package tv.c3s.guide.home;
 
 import tv.c3s.guide.forecast.CityBook;
+import tv.c3s.guide.display.UhdStage;
 
 import android.app.Activity;
 import android.os.*;
@@ -67,6 +68,7 @@ public final class Home extends Activity {
     private final List<Card> cards=new ArrayList<>(PAGE);
     private final List<Card> favorites=new ArrayList<>(HomeApps.MAX), more=new ArrayList<>(PAGE);
     private FrameLayout root,favoriteLayer,moreLayer;
+    private UhdStage uhd;
     private Atmosphere backdrop;
     private Aerial flight;
     private ToolButton controls;
@@ -229,7 +231,10 @@ public final class Home extends Activity {
     private void createLockedScreen(){
         bootSeen=true;
         lockedScreen=new LockedScreen(this);
-        setContentView(lockedScreen);
+        UhdStage stage=new UhdStage(this);
+        stage.addView(lockedScreen,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(stage);
+        if(stage.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         lockedScreen.startMotion();
         updateLockedClock();
     }
@@ -244,6 +249,12 @@ public final class Home extends Activity {
                 && Settings.Global.getInt(getContentResolver(),Settings.Global.BOOT_COUNT,0)>0;
         }catch(RuntimeException unavailable){return false;}
     }
+    // Overlays join the 4K plane when one is active so the boot fade and the
+    // lock preview are drawn at the panel resolution as well.
+    private ViewGroup overlayHost(){
+        if(uhd!=null)return uhd;
+        return findViewById(android.R.id.content);
+    }
     private void showWelcome(){
         bootSeen=true;
         welcomeStart=SystemClock.uptimeMillis();
@@ -257,7 +268,7 @@ public final class Home extends Activity {
     private void replaceWelcome(Bitmap still){
         LockedScreen next=new LockedScreen(this,still);
         setClock(next);
-        ViewGroup content=findViewById(android.R.id.content);
+        ViewGroup content=overlayHost();
         content.addView(next,new FrameLayout.LayoutParams(-1,-1));
         detach(welcome);
         welcome=next;
@@ -292,7 +303,7 @@ public final class Home extends Activity {
         clearLockedFade();
         detach(overlay);
         if(overlay instanceof LockedScreen)((LockedScreen)overlay).stopMotion();
-        ViewGroup content=findViewById(android.R.id.content);
+        ViewGroup content=overlayHost();
         if(content==null || isFinishing() || isDestroyed())return;
         overlay.setClickable(false);overlay.setFocusable(false);
         content.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
@@ -321,7 +332,7 @@ public final class Home extends Activity {
     }
     private void startPreview(){
         if(!normal || previewing || isFinishing() || isDestroyed())return;
-        ViewGroup content=findViewById(android.R.id.content);
+        ViewGroup content=overlayHost();
         if(content==null)return;
         clearLockedFade();
         LockedScreen v=new LockedScreen(this,wallpaper);
@@ -466,12 +477,19 @@ public final class Home extends Activity {
         climate=new SkyClient(this,extras,(data,busy)->weather.update(data,busy,climate.selected(),climate.name()));
         favoriteLayer=layer();
         moreLayer=layer();
-        FrameLayout stage=new FrameLayout(this);
-        stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
-        flight=new Aerial(this,stage,root,backdrop,()->awake && normal && !opening && !previewing && welcome==null &&
+        // A 4K panel whose display is still capped at 1920x1080 gets an optional
+        // second, fixed-size 4K graphics plane. With a 4K window this object is
+        // a plain FrameLayout and the normal path is used.
+        applyUhdChoice(getIntent());
+        uhd=new UhdStage(this);
+        uhd.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        flight=new Aerial(this,uhd,root,backdrop,()->awake && normal && !opening && !previewing && welcome==null &&
             page==0 && !expanded && !editingClock() && moving<0 && holding<0 && (menu==null || !menu.open)
             && !choosing && !SkipService.route.pending(SystemClock.uptimeMillis()));
-        setContentView(stage);
+        setContentView(uhd);
+        // The window must be transparent under the 4K plane: it is what reveals
+        // the video layer and the plane itself.
+        if(uhd.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         for(int n=0;n<5;n++){
             final int id=n==4?WATCH:n-4;
             final String name=new String[]{"控制中心","传应用","开屏助手","系统设置","影视直达"}[n];
@@ -508,6 +526,21 @@ public final class Home extends Activity {
         }catch(RuntimeException unavailable){launcherApps=null;}
         if(state!=null){page=state.getInt("page");focus=state.getInt("focus");}
     }
+    // adb: am start -n tv.c3s.guide.home/.Home --ez uhd_canvas true|false
+    //      am start -n tv.c3s.guide.home/.Home --es uhd_canvas auto
+    private void applyUhdChoice(Intent i){
+        if(i==null || !i.hasExtra(UhdStage.EXTRA))return;
+        Bundle e=i.getExtras();
+        Object raw=e==null?null:e.get(UhdStage.EXTRA);
+        if(raw instanceof String){
+            String z=((String)raw).trim().toLowerCase(java.util.Locale.ROOT);
+            if("auto".equals(z))UhdStage.choose(this,null);
+            else if("true".equals(z)||"1".equals(z)||"on".equals(z))UhdStage.choose(this,true);
+            else if("false".equals(z)||"0".equals(z)||"off".equals(z))UhdStage.choose(this,false);
+        }else if(raw instanceof Boolean)UhdStage.choose(this,(Boolean)raw);
+        else if(raw instanceof Number)UhdStage.choose(this,((Number)raw).intValue()!=0);
+    }
+    private int artScale(){return uhd!=null && uhd.active()?2:1;}
     private void wallpaper(){
         if(!normal)return;
         final int request=++sceneRequest;
@@ -1041,7 +1074,7 @@ public final class Home extends Activity {
                 }
                 Bitmap b;
                 try{
-                    b=Library.art(this,tile,card.main);
+                    b=Library.art(this,tile,card.main,artScale());
                     if(!preparePicture(b,seq))return;
                 }catch(RuntimeException ex){b=null;}
                 final Bitmap picture=b;
@@ -1312,6 +1345,11 @@ public final class Home extends Activity {
             setIntent(i);
             return;
         }
+        // Changing the 4K plane is a launch-time setting: rebuild the view tree
+        // once so the stage can choose its fixed buffer size.
+        if(i!=null && i.hasExtra(UhdStage.EXTRA)){
+            applyUhdChoice(i);setIntent(i);recreate();return;
+        }
         dismissWelcome(false);
         if(editingClock())clockPanel.cancel();
         if(flight!=null)flight.wake();
@@ -1413,6 +1451,7 @@ public final class Home extends Activity {
         out.println("C3S-THEME zoom="+header.getScaleX()+" size="+ClockPanel.size(this)+" clockPx="+clock.getTextSize()+" row="+TOP+" travel="+travel);
         out.println("C3S-LOCKEDUI fades="+lockedFades+" fading="+(lockedFade!=null?1:0)+" preview="+(previewing?1:0)
             +" welcome="+(welcome!=null?1:0));
+        out.println("C3S-UHD "+(uhd==null?"off":uhd.state()));
         out.println("C3S-PINS pins="+(pins==null?"default":Integer.toString(pins.size()))+" first="+firstCount+
             " moving="+moving+" edits="+edits+" menu="+(menu!=null && menu.open?1:0));
         out.println("C3S-HOME page="+page+" apps="+tiles.size()+" fullQueries="+fullQueries+

@@ -123,7 +123,10 @@ final class Library {
     }
 
     // An optional owner-supplied picture takes precedence over the installed banner.
-    static Bitmap art(Context c,Tile t,boolean primary){
+    static Bitmap art(Context c,Tile t,boolean primary){return art(c,t,primary,1);}
+    // factor 2 builds the same tile for the 4K plane: generated icons are made at
+    // twice the design size instead of upscaled.
+    static Bitmap art(Context c,Tile t,boolean primary,int factor){
         PackageManager pm=c.getPackageManager();
         Bitmap replacement=LocalTile.read(c,t.pkg);
         if(replacement!=null)return replacement;
@@ -133,7 +136,7 @@ final class Library {
         if(d==null)try{d=a.applicationInfo.loadBanner(pm);}catch(RuntimeException ignored){}
         if(d==null)try{d=a.loadIcon(pm);}catch(RuntimeException ignored){}
         if(d==null)return null;
-        int width=primary?352:320,height=primary?198:180;
+        int width=(primary?352:320)*factor,height=(primary?198:180)*factor;
         int dw=d.getIntrinsicWidth(),dh=d.getIntrinsicHeight();
         float ratio=dw<=0||dh<=0?1:Math.max(.45f,Math.min(3f,dw/(float)dh));
         int h=height,w=Math.round(ratio*h);

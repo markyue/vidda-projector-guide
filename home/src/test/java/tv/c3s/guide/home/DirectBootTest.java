@@ -85,9 +85,8 @@ public class DirectBootTest {
         assertTrue(dump(),dump().contains("C3S-HOME locked=1"));
         ViewGroup content=a.findViewById(android.R.id.content);
         assertEquals(1,content.getChildCount());
-        View pane=content.getChildAt(0);
-        assertTrue(pane instanceof LockedScreen);
-        LockedScreen locked=(LockedScreen)pane;
+        LockedScreen locked=(LockedScreen)overlayOf();
+        assertNotNull("locked screen under UhdStage",locked);
         assertTrue(locked.clockText(),locked.clockText().matches("\\d{2}:\\d{2}"));
         assertTrue(locked.dateText(),locked.dateText().matches("\\d{1,2}月\\d{1,2}日  周[一二三四五六日]"));
         assertTrue("landscape wallpaper rendered in memory",locked.hasWallpaper());
@@ -146,10 +145,17 @@ public class DirectBootTest {
     // ---- One-shot entry, unlock fade and preview ----
 
     View overlayOf(LockedScreen... known){
-        ViewGroup content=a.findViewById(android.R.id.content);
-        for(int i=0;i<content.getChildCount();i++){
-            View v=content.getChildAt(i);
-            if(v instanceof LockedScreen)return v;
+        return lockedIn(a.findViewById(android.R.id.content));
+    }
+    // With the optional 4K plane the lock overlay is nested inside UhdStage.
+    private View lockedIn(View v){
+        if(v instanceof LockedScreen)return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                View hit=lockedIn(g.getChildAt(i));
+                if(hit!=null)return hit;
+            }
         }
         return null;
     }
@@ -340,7 +346,7 @@ public class DirectBootTest {
 
     @Test public void renderLockedScreenPreviewImage()throws Exception{
         startLocked();
-        LockedScreen locked=(LockedScreen)((ViewGroup)a.findViewById(android.R.id.content)).getChildAt(0);
+        LockedScreen locked=(LockedScreen)overlayOf();
         locked.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));
         locked.layout(0,0,1920,1080);

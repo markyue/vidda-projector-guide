@@ -1,6 +1,6 @@
 # 给智能体的海信 Vidda C3S 部署手册
 
-**社区版 v1.2.0 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.2.0) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
+**社区版 v1.3.0 · Android 14 · 用户 0**　[项目首页](README.md) · [发行包](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.0) · [调试与遥控](docs/Debugging.md) · [安装及恢复](docs/Install.md) · [桌面](docs/Launcher.md) · [壁纸](docs/Wallpaper.md) · [替代图标](docs/Icons.md) · [直播](docs/Live.md) · [精简](tools/README.md) · [构建](docs/Build.md)
 
 收到仓库链接后，先通读本页，包括第 10 节恢复步骤。目标是交付一套遥控器可用、能回到同一主页、保留原有视频播放能力的轻桌面。电脑只在部署或维护时使用。日常使用无需常开电脑。
 
@@ -12,6 +12,7 @@
 - **开机标记和风景时钟**　`inspect` 会检查 HOME 角色、解析组件和 `persist.vt.use_home_pkg`。角色和开机标记均指向 `tv.c3s.guide.home`、组件为 `.Home` 时直接沿用，跳过第 6 节写入。用户已要求开机进轻桌面且角色、解析都已正确，只有标记为空时，升级命令加 `--ensure-boot` 可记录原值并补齐。遇到其他已选主屏或非空冲突值，保留现状。解锁前的风景时钟和解锁后的过渡由桌面自动处理，无需另装锁屏、开启无障碍或另问是否启用。
 - **初装或缺包**　按第 1 至 6 节逐项核实。若用户已要求默认开机进轻桌面，完成试开后按第 6 节同时配置主屏与开机标记。不要让用户重复确认同一目标。系统授权弹窗交给机主。
 - **主动问一次壁纸**　基础部署或升级完成后，如果用户尚未明确选择并且没有自选壁纸，按第 7.2 节主动询问是否加载 Mac 同款 4K 洛杉矶夜景。拒绝或没有回答都保留当前场景，不影响基础升级。不要每次检查都问。安装包、投影仪和电脑均不需要常驻更新进程。
+- **4K 图形层优先**　v1.3.0 起，4K 面板但窗口仍是 1920×1080 的机子自动启用 4K 桌面图形层。**能 4K 就用 4K**：升级后看 `dumpsys activity tv.c3s.guide.home/.Home | grep C3S-UHD`，应为 `factor=2 ready=1 window=1920x1080 buffer=3840x2160`，SurfaceFlinger 中 `is4kGraphicLayer=true`。不要手动关掉。若 `factor=1` 而 `getprop vendor.display-size` 是 `3840x2160`，执行 `am start -n tv.c3s.guide.home/.Home --ez uhd_canvas true` 后复核。仅明显卡顿或显示异常时才 `--ez uhd_canvas false`。全局 4K UI（系统设置、其它 App）不在此层，固件未开放。
 
 **可选功能入口**
 
@@ -44,7 +45,7 @@
 
 ## 1. 固定版本和运行环境
 
-1. 获取 v1.2.0 的[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.2.0/c3s-guide-1.2.0-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.2.0.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
+1. 获取 v1.3.0 的[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.3.0/c3s-guide-1.3.0-offline.zip)或[源码压缩包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.3.0.zip)，解压并进入**能直接看到本文件、`tools/`、`docs/`、`release/` 的目录**。离线部署包还应有 `apks/` 和三个 APK。保留历史发行清单。不要混用主分支的脚本、旧版 APK 和新版记录。
 2. 以下命令适用于同一个 POSIX shell 终端。需要 Python 3.9 或更高版本，标准库即可。Windows 可用 `py -3`，把 `read -r IP` 等输入改为 PowerShell 的 `$IP = Read-Host` 等效语法，保留引号和路径权限。命令分开发起的智能体须在本机保留变量，不能假定不同工具进程共享 shell。
 3. 从 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 取得本机对应的 adb，将解压后的目录加入 PATH。尚未装 adb 时，下一节仍能请求打开设置页。安装预编译版无需 Java、Gradle、开发者私钥或 GitHub 登录。
 
@@ -58,7 +59,7 @@ python3 tools/vidda_lite.py --help
 python3 -c 'import sys; sys.path.insert(0,"tools"); import deploy as d; print(d.VERSION,d.VERSION_CODE,len(d.manifest()),sorted(d.HISTORY)); d.known_updates()'
 ```
 
-**通过条件**　能看到帮助，最后一条正常结束并显示 `1.2.0 10200 3` 和 `1.0.0`、`1.0.1`、`1.0.2`、`1.1.0`。缺文件、历史清单不符或版本不一致时重新取得同一发行版，不能编辑摘要放行。
+**通过条件**　能看到帮助，最后一条正常结束并显示 `1.3.0 10300 3` 和 `1.0.0`、`1.0.1`、`1.0.2`、`1.1.0`、`1.2.0`。缺文件、历史清单不符或版本不一致时重新取得同一发行版，不能编辑摘要放行。
 
 ## 2. 从未授权设备开始连接
 
@@ -162,19 +163,19 @@ python3 tools/deploy.py fetch
 python3 tools/deploy.py -s "$TARGET" install
 ```
 
-**通过条件**　三个文件均有 `SHA-256 OK`，再看预演的三个包。与[本版清单](release/1.2.0/manifest.json)和[校验值](release/1.2.0/SHA256SUMS)一致才继续。使用可信发行来源的清单。工具检查完整签名文件的摘要和清单内的证书标识，Android 在安装时验证签名。电脑已安装 Android Build-Tools 时，可[直接复核三个签名证书](docs/Build.md#核验-v120)。
+**通过条件**　三个文件均有 `SHA-256 OK`，再看预演的三个包。与[本版清单](release/1.3.0/manifest.json)和[校验值](release/1.3.0/SHA256SUMS)一致才继续。使用可信发行来源的清单。工具检查完整签名文件的摘要和清单内的证书标识，Android 在安装时验证签名。电脑已安装 Android Build-Tools 时，可[直接复核三个签名证书](docs/Build.md#核验-v130)。
 
 - 离线部署包默认读根目录 `apks/`。该目录存在时不会联网补包。目录或文件缺失、文件被改动时停止，重新获取完整的可信离线包。
-- 普通源码包默认用 `~/.cache/vidda-c3s-guide/1.2.0/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.2.0)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
+- 普通源码包默认用 `~/.cache/vidda-c3s-guide/1.3.0/`。下载失败时可从[本版发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.0)取同名三包放入缓存，再重跑校验。不要使用来源不明的镜像或跳过核验。
 
 | 预演标识 | 含义 |
 | --- | --- |
 | `INSTALL` | 为用户 0 新增。本轮恢复时可选择删除 |
-| `KEEP` | 已是签名包摘要完全匹配的 v1.2.0，保留 |
+| `KEEP` | 已是签名包摘要完全匹配的 v1.3.0，保留 |
 | `UPDATE` | 已安装支持升级的社区版。覆盖安装，保留数据。按原有软件处理，恢复不会降级或删除 |
 | `STOP` 或意外变化 | 不写入。核实缓存、设备、现有 APK、清单、播放与权限 |
 
-**升级分支**　仅接受 v1.0.0、v1.0.1、v1.0.2、v1.1.0 的已发布原包。工具核对历史清单摘要、社区证书标识、包名和完整的已签名 APK 摘要。自编译、禁用、残留、拆分、未知或更高版本不能强行覆盖。不要擅自卸载、清数据、降级，或自行运行批量 `adb install -r`。首次安装前的原厂主屏记录要另存。如果机主原本就在用轻桌面，本轮保存的原主屏就是轻桌面。
+**升级分支**　仅接受 v1.0.0、v1.0.1、v1.0.2、v1.1.0、v1.2.0 的已发布原包。工具核对历史清单摘要、社区证书标识、包名和完整的已签名 APK 摘要。自编译、禁用、残留、拆分、未知或更高版本不能强行覆盖。不要擅自卸载、清数据、降级，或自行运行批量 `adb install -r`。首次安装前的原厂主屏记录要另存。如果机主原本就在用轻桌面，本轮保存的原主屏就是轻桌面。
 
 ## 5. 安装、验包和试开
 
@@ -223,6 +224,8 @@ adb -s "$TARGET" shell getprop persist.vt.use_home_pkg
 | 首排与下排卡片 | 分别按菜单查看「从主界面移除」和「添加到主界面」，用返回取消 | 只管理入口。需要实际添加时先留空位，不能因卡片满了就卸载应用 |
 | 首张卡片上方的天气 | 向上移焦到天气，按确定。已有预报时先展开，再按确定更换 | 在地区页按返回取消。测试取消时不要按确定进入单一地点分组，那会直接保存。首次由机主选择城市、按网络估算或关闭。天气无独立图标 |
 | 焦点在天气上 | 按左进入字体面板，上下切换字重和字号，左右预览各五档，确定保存或返回取消 | 天气聚焦仅放大，背景透明，取消恢复两个原值，按下回首排 |
+
+**4K 图形层**　先看 `dumpsys activity tv.c3s.guide.home/.Home | grep C3S-UHD`。C3S 的 4K 面板上应为 `factor=2 ready=1 window=1920x1080 buffer=3840x2160`，`dumpsys SurfaceFlinger` 有 `is4kGraphicLayer=true`、`geomLayerBounds ... 3840.000000 2160.000000`、Display Region 3840×2160。能 4K 就保留 4K，不要改用 `--ez uhd_canvas false`。详见[桌面文档](docs/Launcher.md#4k-桌面图形层)。
 
 **可选的替代图标**
 
@@ -414,11 +417,11 @@ python3 tools/deploy.py -s "$TARGET" restore --state "$STATE" --remove-new --app
 
 | 交付项 | 需要报告的内容 |
 | --- | --- |
-| 对象与安装 | 机型、系统版本、v1.2.0 三包各自新增、保留或升级，摘要验证结果 |
+| 对象与安装 | 机型、系统版本、v1.3.0 三包各自新增、保留或升级，摘要验证结果 |
 | 主页与启动 | 角色、解析、属性、信号源、实体按键、重启观察和约三分钟复查分别是否通过 |
-| 实际使用 | 六格滑动、调序、图标、菜单、天气、时钟、手动和自动屏保、是否选择 4K 航拍与实际核验结果、影视分类、退出、助手及直播 |
+| 实际使用 | 六格滑动、调序、图标、菜单、天气、时钟、手动和自动屏保、是否选择 4K 航拍与实际核验结果、4K 图形层（C3S-UHD/is4kGraphicLayer）、影视分类、退出、助手及直播 |
 | 系统和恢复 | 各档实际改动数量、功能回归、保留项、未验证项，以及对应第 10 节的恢复方法。仅报告脱敏结果 |
 
 ## English handoff
 
-For an authorized upgrade, follow [the upgrade path](docs/Upgrade.md) first. Reuse confirmed HOME and boot routing. The startup clock is automatic. Ask once before loading the [optional Mac aerial](docs/Wallpaper.md#mac-la). Use the v1.2.0 offline ZIP or matching source and APKs. When the bundled `apks/` directory exists, `fetch` checks all three files locally without downloading anything. Follow the numbered sections with one owner-authorized local target. The optional LAN remote only requests the native settings screen. The owner handles all prompts. Verify the three signed APKs and test the preview before changing HOME. Check the actual startup input, role, resolved activity, boot property and observed restart separately. Preserve the stock video host. Accessibility, playlist import, [alternative icons](docs/Icons.md), custom media, system tuning and reboot are separate choices. Keep private journals locally. Restore in reverse order. Never delete pre-existing apps or downgrade an upgrade.
+For an authorized upgrade, follow [the upgrade path](docs/Upgrade.md) first. Reuse confirmed HOME and boot routing. The startup clock is automatic. Ask once before loading the [optional Mac aerial](docs/Wallpaper.md#mac-la). Use the v1.3.0 offline ZIP or matching source and APKs. When the bundled `apks/` directory exists, `fetch` checks all three files locally without downloading anything. Follow the numbered sections with one owner-authorized local target. The optional LAN remote only requests the native settings screen. The owner handles all prompts. Verify the three signed APKs and test the preview before changing HOME. Check the actual startup input, role, resolved activity, boot property and observed restart separately. Preserve the stock video host. Accessibility, playlist import, [alternative icons](docs/Icons.md), custom media, system tuning and reboot are separate choices. Keep private journals locally. Restore in reverse order. Never delete pre-existing apps or downgrade an upgrade.

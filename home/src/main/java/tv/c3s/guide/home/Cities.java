@@ -1,4 +1,5 @@
 package tv.c3s.guide.home;
+import tv.c3s.guide.display.UhdStage;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -95,7 +96,10 @@ public final class Cities extends Activity {
             new int[]{0xff173e50,0xff0e2238,0xff0d1427}));
         root=new FrameLayout(this);
         base.addView(root,new FrameLayout.LayoutParams(px(1920),px(1080),Gravity.CENTER));
-        setContentView(base);
+        UhdStage stage=new UhdStage(this);
+        stage.addView(base,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(stage);
+        if(stage.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
         preset=getIntent().getIntExtra("current",CityBook.ASK);
         text("选择天气城市",110,64,1000,88,61,WHITE,true,Gravity.START);
         new Thread(()->{

@@ -18,8 +18,8 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.0"
-VERSION_CODE = 10200
+VERSION = "1.3.0"
+VERSION_CODE = 10300
 # Explicitly reviewed releases only. Never infer upgrade eligibility from
 # a lower version name, an arbitrary directory or a package name alone.
 # SHA-256 of each original manifest.json, LF line endings.
@@ -28,6 +28,7 @@ HISTORY = {
     "1.0.1": (10001, "89ae06e5c5d7fb3fcc35bffbfa5d7a8641b1552051c584f25a9cf0ebe25b3c4b"),
     "1.0.2": (10002, "a51d2b52cfc24a5a03e4009e9cf3279a2e3c69c6c26f62faf5293b0ba2e36caa"),
     "1.1.0": (10100, "84be20338a043c86c23e6241350206a02b94ee264be786ba51d4fe730deebae6"),
+    "1.2.0": (10200, "628f589f45db8d1462d559714e44ff24e33b5010704935823a8c1c1f50e0ded7"),
 }
 BASE = "https://github.com/markyue/vidda-c3s-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-c3s-guide" / VERSION

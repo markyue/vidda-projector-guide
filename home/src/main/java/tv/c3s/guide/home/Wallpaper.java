@@ -29,16 +29,21 @@ final class Wallpaper {
         }catch(RuntimeException unavailable){/* Use the built-in scene until storage returns. */}
         return new long[0];
     }
+    // Only the two known still sizes are trusted. 1080p remains the default
+    // pair; a 3840x2160 still gives the 4K plane a native backdrop.
+    static boolean acceptedStill(int w,int h){
+        return (w==1920 && h==1080) || (w==3840 && h==2160);
+    }
     static Wallpaper load(Context app,Bitmap fallback){
         try{
             File dir=app.getExternalFilesDir(null);
             if(dir!=null){
                 File poster=new File(dir,STILL), movie=new File(dir,MOVIE);
-                if(poster.isFile() && poster.length()>0 && poster.length()<=2L*1024*1024){
+                if(poster.isFile() && poster.length()>0 && poster.length()<=8L*1024*1024){
                     BitmapFactory.Options size=new BitmapFactory.Options();
                     size.inJustDecodeBounds=true;
                     BitmapFactory.decodeFile(poster.getPath(),size);
-                    if(size.outWidth==1920 && size.outHeight==1080 && "image/jpeg".equals(size.outMimeType)){
+                    if(acceptedStill(size.outWidth,size.outHeight) && "image/jpeg".equals(size.outMimeType)){
                         Bitmap still=BitmapFactory.decodeFile(poster.getPath());
                         if(still!=null)return new Wallpaper(still,movie.isFile()&&movie.length()>0?movie:null,false);
                     }
