@@ -18,8 +18,8 @@ import urllib.request
 from vidda_lite import Adb, Journal, Once, Refused, identify, require, stamp, unique_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.3.2"
-VERSION_CODE = 10302
+VERSION = "1.3.3"
+VERSION_CODE = 10303
 # Explicitly reviewed releases only. Never infer upgrade eligibility from
 # a lower version name, an arbitrary directory or a package name alone.
 # SHA-256 of each original manifest.json, LF line endings.
@@ -31,6 +31,7 @@ HISTORY = {
     "1.2.0": (10200, "628f589f45db8d1462d559714e44ff24e33b5010704935823a8c1c1f50e0ded7"),
     "1.3.0": (10300, "9dff150b78475420c5bf5944d61cb5728dfb1cf1b36cf7372e4c21251e0347ee"),
     "1.3.1": (10301, "f9c71673ee652a174a002246fb3100baca2742915b719f05e5f0a6466eb48d3e"),
+    "1.3.2": (10302, "3b0b054ae7ef78a6992fbcf60cb33f1ff745568bcd650a4cbff42a7504751edd"),
 }
 BASE = "https://github.com/markyue/vidda-projector-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-projector-guide" / VERSION

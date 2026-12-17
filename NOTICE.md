@@ -10,6 +10,7 @@
 | 天气 | 选择天气后使用 [Open-Meteo](https://open-meteo.com/en/terms)，预报数据按 CC BY 4.0 署名。选择网络估算才使用 [IPWhois](https://ipwhois.io/terms)。内置的免费服务配置面向个人非商业使用。商业部署请另行核对服务许可和配额 |
 | 播放器 | AndroidX、Media3、Guava、Kotlin 等组件的说明见 [NOTICE](live/app/src/main/assets/NOTICE.txt) 和 [Apache 2.0](live/app/src/main/assets/Apache-2.0.txt)。播放器仅使用导入的清单及该清单指向的服务 |
 | 应用名称与商标 | 仅用于识别兼容对象，归各自权利人所有。本项目由社区独立维护 |
+| 可选播放软件 | [docs/Apps.md](docs/Apps.md) 推荐的 Happ、SmartTube、影视TV/TVBox、Kodi、Jellyfin 等为第三方软件，不在本仓库内，本项目不打包、不分发、不代填节点/订阅/接口；名称与链接仅作说明，各自遵循其许可与服务条款 |
 
 ## 可选的 Mac 航拍
 

@@ -8,7 +8,7 @@
 
 1. 先确认机主指定的是哪一台设备、本次要做什么。让机主结束播放、避开系统升级，保留实体遥控器。拒绝扫描网段、猜测地址、使用他人调试密钥或开放公网端口。
 2. 命令在能访问投影仪的电脑运行。只能用云端沙箱时，请机主在同一局域网的电脑打开项目，或者自己操作实体遥控器。不要把调试端口映射到公网。
-3. 下载并解压[离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.2/c3s-guide-1.3.2-offline.zip)或[社区版 v1.3.2 源码](https://github.com/markyue/vidda-projector-guide/archive/refs/tags/v1.3.2.zip)。在能看见 `AGENTS.md`、`release` 和 `tools` 的目录打开终端。下面按 POSIX shell 写，Windows 可使用 Python 3.9 以上的 `py -3`，在 PowerShell 中用 `$IP = Read-Host '投影仪 IPv4'` 读值，用 `"${IP}:${PORT}"` 拼接地址。
+3. 下载并解压[离线部署包](https://github.com/markyue/vidda-projector-guide/releases/download/v1.3.3/c3s-guide-1.3.3-offline.zip)或[社区版 v1.3.3 源码](https://github.com/markyue/vidda-projector-guide/archive/refs/tags/v1.3.3.zip)。在能看见 `AGENTS.md`、`release` 和 `tools` 的目录打开终端。下面按 POSIX shell 写，Windows 可使用 Python 3.9 以上的 `py -3`，在 PowerShell 中用 `$IP = Read-Host '投影仪 IPv4'` 读值，用 `"${IP}:${PORT}"` 拼接地址。
 4. 机主从投影仪的网络连接详情或自家路由器已连接设备列表核对当前 IPv4。不要用电脑地址、网关地址或公网出口地址。同一路由器的有线与 Wi-Fi 可能被访客网络或客户端隔离。丢失连接时先复核地址。
 5. 在本机逐条执行。两条 Python 命令只检查环境，不访问投影仪。最后一行等机主输入**纯 IPv4**，回车结束。
 

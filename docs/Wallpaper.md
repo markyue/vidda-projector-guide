@@ -32,7 +32,7 @@
 
 ### 选一条路径导入
 
-需要 v1.3.2 社区完整签名包、Python 3.9+、adb、支持 HEVC 解码及 `noise`、`setts`、`hevc_metadata` 位流过滤器的 FFmpeg 和 ffprobe。先打开轻桌面一次，确认投影仪空闲、无其他播放，预留至少 620 MiB 可用空间，电脑临时空间建议 1.5 GB。无需重启或强改系统显示设置。
+需要 v1.3.3 社区完整签名包、Python 3.9+、adb、支持 HEVC 解码及 `noise`、`setts`、`hevc_metadata` 位流过滤器的 FFmpeg 和 ffprobe。先打开轻桌面一次，确认投影仪空闲、无其他播放，预留至少 620 MiB 可用空间，电脑临时空间建议 1.5 GB。无需重启或强改系统显示设置。
 
 沿用安装时核实过的 `TARGET`，以及仓库外仅机主可访问的 `PRIVATE`。如果是自动升级且没有 `PRIVATE`，先新建私有目录。确保 `WALL` 指向新的记录，不覆盖既有记录。
 
