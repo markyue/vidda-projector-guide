@@ -34,7 +34,8 @@ class Device:
             return "device"
         if cmd[0] == "install":
             file = Path(cmd[-1])
-            pkg = "tv.c3s.guide." + file.name.split("-")[1].lower()
+            tag = file.name.split("-")[1].lower()
+            pkg = d.RAYN if tag == "rayn" else "tv.c3s.guide." + tag
             update = pkg in self.apps
             assert cmd[1:-1] == (("-r", "--user", "0") if update else ("--user", "0"))
             self.apps[pkg] = d.sha(file.read_bytes())
@@ -152,7 +153,7 @@ class InstallTests(unittest.TestCase):
                 patch.object(d.urllib.request, "build_opener", side_effect=AssertionError("network")), \
                 redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
             self.assertEqual(d.main(["fetch"]), 0)
-            self.assertEqual(out.getvalue().count("SHA-256 OK"), 3)
+            self.assertEqual(out.getvalue().count("SHA-256 OK"), 4)
             install = ["-s", "synthetic-transport", "install", "--apply", "--state", str(self.log)]
             apk = bundled / self.files[d.HOME]["file"]
             apk.unlink()
@@ -196,7 +197,7 @@ class InstallTests(unittest.TestCase):
         self.invoke("restore", "--apply")
         self.assertEqual(self.dev.home, self.dev.old)
         self.assertEqual(self.dev.props[d.BOOT_PROP], "org.example.stock")
-        self.assertEqual(len(self.dev.apps), 3)
+        self.assertEqual(len(self.dev.apps), 4)
         self.invoke("restore", "--apply", "--remove-new")
         self.assertEqual(list(self.dev.apps), [d.LIVE])
         self.invoke("restore", "--apply", "--remove-new")
@@ -207,7 +208,7 @@ class InstallTests(unittest.TestCase):
         self.invoke("home", "--apply")
         self.dev.deny_home = True
         self.invoke("restore", "--apply", "--remove-new", error=True)
-        self.assertEqual(len(self.dev.apps), 3)
+        self.assertEqual(len(self.dev.apps), 4)
         self.dev.deny_home = False
         self.invoke("restore", "--apply", "--remove-new")
         self.assertFalse(self.dev.apps)
@@ -249,7 +250,7 @@ class InstallTests(unittest.TestCase):
         obj["home"] = "other/.Changed"
         self.log.write_text(json.dumps(obj))
         self.invoke("restore", "--apply", "--remove-new", error=True)
-        self.assertEqual(len(self.dev.apps), 3)
+        self.assertEqual(len(self.dev.apps), 4)
 
     def test_stage_requires_local_file_and_explicit_write(self):
         self.invoke("install", "--apply")
@@ -360,30 +361,32 @@ class InstallTests(unittest.TestCase):
     def test_update_same_launcher_does_not_transfer_ownership(self):
         self.dev.old = self.dev.home = d.LAUNCHER
         self.dev.props[d.BOOT_PROP] = ""
-        original = dict(zip(d.APPS, ("1.0.0", "1.0.1", "1.0.2")))
+        original = dict(zip(d.GUIDE_APPS, ("1.0.0", "1.0.1", "1.0.2")))
         self.dev.apps = {p: self.prior(p, v) for p, v in original.items()}
         self.assertIn("Eligible updates: 3", self.invoke("inspect"))
         self.assertEqual(self.invoke("install").count("UPDATE "), 3)
         self.assertFalse(self.dev.writes)
         self.assertFalse(self.log.exists())
         self.invoke("install", "--apply")
-        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.GUIDE_APPS] + [("install", d.RAYN)])
         record = json.loads(self.log.read_text())
-        self.assertEqual(record["before"], original)
-        self.assertEqual(set(record["apps"].values()), {"updated"})
+        self.assertEqual(record["before"], {**original, d.RAYN: None})
+        self.assertEqual(set(record["apps"].values()), {"updated", "installed"})
         self.invoke("preview", "--apply")
         self.invoke("home", "--apply")
         self.invoke("verify")
         self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
         self.invoke("restore", "--apply", "--remove-new")
         self.assertEqual(self.dev.props[d.BOOT_PROP], "")
-        self.invoke("verify")
-        self.assertEqual(self.dev.apps, {p: self.files[p]["sha256"] for p in d.APPS})
+        # RAYN was newly installed by this deployment, so --remove-new removes it again;
+        # the three pre-existing guide apps stay at the target release.
+        self.invoke("verify", error=True)
+        self.assertEqual(self.dev.apps, {p: self.files[p]["sha256"] for p in d.GUIDE_APPS})
 
     def as_community(self):
         self.dev.old = self.dev.home = d.LAUNCHER
         self.dev.props[d.BOOT_PROP] = d.HOME
-        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.APPS}
+        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.GUIDE_APPS}
 
     def test_upgrade_one_command_preserves_boot_and_is_idempotent(self):
         self.as_community()
@@ -393,11 +396,11 @@ class InstallTests(unittest.TestCase):
             self.assertFalse(self.dev.writes)
             self.assertFalse(self.log.exists())
             self.assertIn("Upgrade verified", self.invoke("upgrade", "--apply", "--ensure-boot"))
-            self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+            self.assertEqual(self.dev.writes, [("update", p) for p in d.GUIDE_APPS] + [("install", d.RAYN)])
             fetch.assert_called_once()
             self.assertIn("Already current", self.invoke("upgrade", "--apply"))
             fetch.assert_called_once()
-            self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+            self.assertEqual(self.dev.writes, [("update", p) for p in d.GUIDE_APPS] + [("install", d.RAYN)])
         self.invoke("verify")
         self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
 
@@ -405,7 +408,7 @@ class InstallTests(unittest.TestCase):
         self.as_community()
         self.dev.props[d.BOOT_PROP] = ""
         self.invoke("upgrade", "--apply", "--ensure-boot")
-        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS]+[("prop", d.HOME)])
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.GUIDE_APPS] + [("install", d.RAYN), ("prop", d.HOME)])
         self.invoke("verify")
         self.invoke("restore", "--apply")
         self.assertEqual(self.dev.props[d.BOOT_PROP], "")
@@ -470,15 +473,15 @@ class InstallTests(unittest.TestCase):
     def test_verified_110_receives_three_updates_and_keeps_home(self):
         self.dev.old = self.dev.home = d.LAUNCHER
         self.dev.props[d.BOOT_PROP] = d.HOME
-        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.APPS}
+        self.dev.apps = {p: self.prior(p, "1.1.0") for p in d.GUIDE_APPS}
         self.assertEqual(self.invoke("install").count("UPDATE "), 3)
         self.assertFalse(self.dev.writes)
         self.invoke("install", "--apply")
-        self.assertEqual(self.dev.writes, [("update", p) for p in d.APPS])
+        self.assertEqual(self.dev.writes, [("update", p) for p in d.GUIDE_APPS] + [("install", d.RAYN)])
         self.invoke("verify")
         self.assertEqual(self.dev.home, d.LAUNCHER)
         self.assertEqual(self.dev.props[d.BOOT_PROP], d.HOME)
-        self.assertEqual(set(json.loads(self.log.read_text())["before"].values()), {"1.1.0"})
+        self.assertEqual(set(json.loads(self.log.read_text())["before"].values()), {"1.1.0", None})
 
     def test_update_keep_install_are_separate(self):
         self.dev.apps = {d.WEATHER:self.prior(d.WEATHER), d.HOME:self.files[d.HOME]["sha256"]}
@@ -486,8 +489,9 @@ class InstallTests(unittest.TestCase):
         self.assertIn("KEEP "+d.HOME, plan)
         self.assertIn("UPDATE "+d.WEATHER, plan)
         self.assertIn("INSTALL "+d.LIVE, plan)
+        self.assertIn("INSTALL "+d.RAYN, plan)
         self.invoke("install", "--apply")
-        self.assertEqual(self.dev.writes, [("update", d.WEATHER), ("install", d.LIVE)])
+        self.assertEqual(self.dev.writes, [("update", d.WEATHER), ("install", d.LIVE), ("install", d.RAYN)])
         self.invoke("restore", "--apply", "--remove-new")
         self.assertEqual(set(self.dev.apps), {d.WEATHER, d.HOME})
         self.assertEqual(self.dev.writes[-1], ("remove", d.LIVE))

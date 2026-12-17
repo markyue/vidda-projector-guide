@@ -33,12 +33,15 @@ HISTORY = {
     "1.3.1": (10301, "f9c71673ee652a174a002246fb3100baca2742915b719f05e5f0a6466eb48d3e"),
     "1.3.2": (10302, "3b0b054ae7ef78a6992fbcf60cb33f1ff745568bcd650a4cbff42a7504751edd"),
     "1.3.3": (10303, "2c62cadcdb3ee0ee3ef5c05ae836abf4222c823f6d2a91c67b91115628af57e7"),
+    "1.3.4": (10304, "8d3074c7688c95d7b87811ebe39cedd538e71a53c19228896b992ffc2516ce20"),
 }
 BASE = "https://github.com/markyue/vidda-projector-guide/releases/download/v" + VERSION + "/"
 CACHE = Path.home() / ".cache" / "vidda-projector-guide" / VERSION
 MANIFEST = ROOT / "release" / VERSION / "manifest.json"
 CERT = "878c72e9aca3b2960f1d22564655f6fcdbd3dd532ea70d3c38da21dadeedd40b"
-WEATHER, LIVE, HOME = APPS = tuple("tv.c3s.guide." + x for x in ("weather", "live", "home"))
+WEATHER, LIVE, HOME = GUIDE_APPS = tuple("tv.c3s.guide." + x for x in ("weather", "live", "home"))
+RAYN = "com.qhwork.rayn"
+APPS = GUIDE_APPS + (RAYN,)
 LAUNCHER = HOME + "/.Home"
 INBOX = "/sdcard/Android/data/" + LIVE + "/files"
 FORMAT = "vidda-guide/install/" + VERSION
@@ -56,10 +59,11 @@ def sha(data):
 
 def release_entries(raw, version, code):
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys)
+    expected = APPS if version == VERSION else GUIDE_APPS
     require(data["version"] == version and data["certificateSha256"] == CERT and
-            data["versionCode"] == code and len(data["apks"]) == 3, "Unexpected release.")
+            data["versionCode"] == code and len(data["apks"]) == len(expected), "Unexpected release.")
     entries = {e["package"]: e for e in data["apks"]}
-    require(set(entries) == set(APPS), "Release app set differs.")
+    require(set(entries) == set(expected), "Release app set differs.")
     for pkg, e in entries.items():
         label = pkg.rsplit(".", 1)[-1].title()
         require(e["file"] == "C3S-" + label + "-" + version + ".apk" and
@@ -302,7 +306,7 @@ def install(adb, device, entries, args, expected=None):
         log.phase("updated" if update else "installed", pkg)
     require(all(snapshot(adb, entries).values()) and resolve(adb) == old,
             "Recheck app and HOME state before continuing.")
-    print("Three APKs verified on target. Default HOME unchanged.")
+    print("Four APKs verified on target. Default HOME unchanged.")
 
 
 def report_boot(adb, current, boot):
@@ -325,10 +329,12 @@ def upgrade(adb, device, entries, args):
     old, boot = resolve(adb), boot_home(adb)
     role = report_boot(adb, old, boot)
     before = snapshot(adb, entries, known_updates())
-    require(all(before.values()), "Missing community app. Use the first-install flow for absent packages.")
+    require(all(before[pkg] for pkg in GUIDE_APPS),
+            "Missing community app. Use the first-install flow for absent packages.")
     changed = [pkg for pkg in APPS if before[pkg] != VERSION]
     for pkg in APPS:
-        print("UPDATE" if pkg in changed else "KEEP", pkg, before[pkg], "->", VERSION)
+        state = "KEEP" if pkg not in changed else "INSTALL" if before[pkg] is None else "UPDATE"
+        print(state, pkg, before[pkg], "->", VERSION)
     repair = args.ensure_boot and not boot
     if args.ensure_boot:
         require(old == LAUNCHER and role == HOME and boot in ("", HOME),
@@ -489,13 +495,13 @@ def configure(adb, device, entries, args):
                 "Original HOME or boot property not confirmed.")
         print("Original HOME and boot property verified.")
         return
-    require(all(snapshot(adb, entries).values()), "All three verified apps are required.")
+    require(all(snapshot(adb, entries).values()), "All four verified apps are required.")
     if args.command == "verify":
         require(current == (LAUNCHER if change == "selected" else old)
                 and change not in ("changing", "restoring"), "HOME differs from the journal.")
         expected_boot = HOME if change == "selected" else log.data["boot"]
         require(boot_home(adb) == expected_boot, "Boot HOME property differs. Check the journal.")
-        print("All three APK digests match. HOME verified:", "community" if current == LAUNCHER else "original")
+        print("All four APK digests match. HOME verified:", "community" if current == LAUNCHER else "original")
         return
     if not args.apply:
         print("Preview only.", "Open launcher for testing." if args.command == "preview" else "Select HOME.")

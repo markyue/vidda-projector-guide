@@ -19,11 +19,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(sorted(sums), sorted(e["sha256"]+"  "+e["file"] for e in entries.values()))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for pkg, item in entries.items():
+            self.assertIn(deploy.BASE + item["file"], readme)
+            if pkg == deploy.RAYN:
+                # The bundled RAYN APK is built from a separate MIT upstream project (see NOTICE).
+                continue
             module = "live/app" if pkg == deploy.LIVE else pkg.split(".")[-1]
             build = (ROOT / module / "build.gradle.kts").read_text(encoding="utf-8")
             self.assertIn('applicationId = "' + pkg + '"', build)
             self.assertIn('versionName = "' + deploy.VERSION + '"', build)
-            self.assertIn(deploy.BASE + item["file"], readme)
             self.assertIn("versionCode = " + str(deploy.VERSION_CODE), build)
 
     def test_player_contains_no_provider_catalog_or_network_literal(self):
