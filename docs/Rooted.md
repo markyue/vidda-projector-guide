@@ -72,3 +72,71 @@ pm enable com.jamdeo.tv.vod/com.ju.main.launcher.LauncherActivity
 - 这只改变一个 Activity 组件的 enabled 状态（Android 包管理器记录，重启后保持）；未改 APK、签名、默认 HOME。
 - **副作用**：聚好看作为独立 App 的桌面入口被禁用（`resolve-activity … LAUNCHER com.jamdeo.tv.vod` 返回 `No activity found`），不能从它的官方桌面进入；需要时用上面的 `pm enable` 恢复。
 - 这是面向已 root 机主的可选自定义玩法，不是社区版的默认配置；不同固件请自行核对与承担风险。再次说明：**本仓库不提供 root 获取方法。**
+
+## 可恢复地阻断系统更新（OTA）
+
+同样面向已经自行取得 root 的设备（下面的 `settings` 与 `pm` 命令在已有 root 的 shell 里执行）。参考机实测（2026-12-17）：把两个海信更新开关设为 1，并从用户 0 停用三个更新相关包，重启后保持；恢复只需反向设置。
+
+### 先记录原值
+
+```sh
+settings get global ota_block
+settings get global com.jamdeo.updateservice_block
+pm list packages -d | grep -E 'updateservice|usbupgrade|playerupdate'
+```
+
+参考机原值：`ota_block=0`、`com.jamdeo.updateservice_block=0`，三个包原本都未停用。
+
+### 阻断
+
+```sh
+settings put global ota_block 1
+settings put global com.jamdeo.updateservice_block 1
+pm disable-user --user 0 com.jamdeo.updateservice
+pm disable-user --user 0 com.hisense.usbupgrade
+pm disable-user --user 0 com.hisense.playerupdate
+```
+
+| 对象 | 作用 | 停用后的影响 |
+| --- | --- | --- |
+| `ota_block`、`com.jamdeo.updateservice_block` | 海信更新服务读取的全局阻断开关（`settings` 值设为 1） | 更新服务不再自动检查/提示更新 |
+| `com.jamdeo.updateservice` | 海信系统升级 / 固件升级服务（含 `SysUpgradeActivity`、`FirmUpgradeActivity` 等） | 系统「升级」入口与自动 OTA 不可用 |
+| `com.hisense.usbupgrade` | USB 固件升级与日志工具（开机常驻 system 进程） | U 盘插入时不会自动提示 USB 升级，进程退出；确认还有其它恢复手段再停用 |
+| `com.hisense.playerupdate` | 播放器组件更新（常驻 system 进程） | 播放器组件不再自动更新 |
+
+### 核对
+
+```sh
+settings get global ota_block
+# 1
+settings get global com.jamdeo.updateservice_block
+# 1
+pm list packages -d | grep -E 'updateservice|usbupgrade|playerupdate'
+# package:com.jamdeo.updateservice
+# package:com.hisense.usbupgrade
+# package:com.hisense.playerupdate
+dumpsys package com.jamdeo.updateservice | grep -m1 'User 0:'
+# … enabled=3（disabled-user），另外两个包同为 3
+ps -A -o PID,USER,NAME | grep -E 'updateservice|usbupgrade|playerupdate'
+# 无输出（三个更新相关进程已退出）
+```
+
+在已 root 的参考机上另核对：
+
+- `/data/ota_package` 与 `/data/ota` 为空（没有已下载、等待安装的 OTA 包）；`/data/misc/update_engine/prefs` 只有系统自带的历史记录（2026-03-17），不是待装更新。
+- `update_engine`（Android A/B 更新引擎）是系统常驻 daemon，仍在进程表里；没有触发与待安装包时不会自行升级。本页没有杀它，也没有改分区或 A/B 槽位（`ro.boot.slot_suffix=_b`）。
+- 这台参考机只做了上述 `settings`/`pm` 变更；第三方 App 的应用内更新、机主主动手动刷机不在本页范围内。
+
+### 恢复
+
+```sh
+settings put global ota_block 0
+settings put global com.jamdeo.updateservice_block 0
+pm enable com.jamdeo.updateservice
+pm enable com.hisense.usbupgrade
+pm enable com.hisense.playerupdate
+```
+
+若原值不是 0（或原来未设置），用 `settings delete global ota_block` 等方式恢复原状。`pm enable` 后系统包与更新入口恢复；`update_engine` 从未停过，无需单独处理。
+
+**提醒**：三个包被停用后，系统升级入口（以及 USB 升级、播放器更新）均不可用；请不要在无法恢复的设备上照抄。本页步骤只在已自行 root 的参考机上核对过；**本仓库不提供 root 获取方法**，也不提供刷机包或降级方法。
