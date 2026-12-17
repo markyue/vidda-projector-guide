@@ -64,7 +64,7 @@ final class WeatherView extends View {
             temp=data.temp+"°";
             String suffix="";
             label=location(data.city,suffix,336);width=ink.measureText(label);
-            stamp=data.localTime()+"  ·  Open-Meteo"+(mode==CityBook.NETWORK?"    ·    IPWhois":"");
+            stamp=data.localTime();
             String description=data.city+"，"+data.temp+"摄氏度，"+Sky.word(data.code);
             access=description;
             for(int i=0;i<3;i++){

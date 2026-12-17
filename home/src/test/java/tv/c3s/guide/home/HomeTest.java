@@ -399,40 +399,29 @@ public class HomeTest {
             enabled?PackageManager.COMPONENT_ENABLED_STATE_ENABLED:PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP);
         ((LauncherApps.Callback)value(a,"changes")).onPackageChanged(Library.STORE,android.os.Process.myUserHandle());
-        for(int i=0;i<80 && (tool(1).getVisibility()==View.VISIBLE)!=enabled;i++){
-            shadowOf(Looper.getMainLooper()).idleFor(50,TimeUnit.MILLISECONDS);
-            Thread.sleep(12);
-        }
-        assertEquals(enabled?View.VISIBLE:View.GONE,tool(1).getVisibility());
-        assertEquals(tool(1).getVisibility(),((View)value(tool(1),"label")).getVisibility());
-        assertEquals(1,value(a,"fullQueries"));
+        waitForUI(500);
+        assertEquals(View.VISIBLE,tool(1).getVisibility());
     }
-    @Test public void missingMarketSkipsTransferInBothDirections()throws Exception{
+    @Test public void transferToolIsAlwaysAvailableAndOpensUploadPage()throws Exception{
         open(null,false);
-        assertEquals(View.GONE,tool(1).getVisibility());
-        assertTrue(tool(0).getLeft()>tool(1).getWidth());
-        assertEquals(TvTheme.TOOL_X-2*TvTheme.STEP,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
+        assertEquals(View.VISIBLE,tool(1).getVisibility());
         press(RIGHT);press(RIGHT);press(UP);
-        assertSame(tool(0),root.findFocus());
-        press(RIGHT);assertSame(tool(2),root.findFocus());
-        press(LEFT);assertSame(tool(0),root.findFocus());
-        press(DOWN);assertEquals(2,value(a,"focus"));
+        assertSame(tool(1),root.findFocus());
+        press(OK);
+        assertEquals(Transfer.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
         assertNull(shadowOf(a).getNextStartedActivity());
     }
-    @Test public void disablingFocusedTransferAndRestoringMarketKeepsFocus()throws Exception{
+    @Test public void transferStaysFocusedWhenMarketChanges()throws Exception{
         open(null);
         press(RIGHT);press(RIGHT);press(UP);
         assertSame(tool(1),root.findFocus());
         changeMarket(false);
-        assertSame(tool(0),root.findFocus());assertEquals(-4,value(a,"focus"));
-        press(RIGHT);assertSame(tool(2),root.findFocus());
+        assertSame(tool(1),root.findFocus());
         changeMarket(true);
-        assertSame(tool(2),root.findFocus());
-        assertEquals(TvTheme.TOOL_X-3*TvTheme.STEP,((android.widget.FrameLayout.LayoutParams)tool(0).getLayoutParams()).leftMargin);
-        press(LEFT);assertSame(tool(1),root.findFocus());
+        assertSame(tool(1),root.findFocus());
         press(OK);
         Intent launch=shadowOf(a).getNextStartedActivity();
-        assertNotNull(launch);assertEquals(Library.STORE,launch.getComponent().getPackageName());
+        assertNotNull(launch);assertEquals(Transfer.class.getName(),launch.getComponent().getClassName());
         assertNull(shadowOf(a).getNextStartedActivity());
     }
     @Test public void marketDisappearsFromVisibleGridWithoutStealingSelectionOnReturn()throws Exception{
@@ -620,7 +609,9 @@ public class HomeTest {
         assertEquals("影视直达",root.findFocus().getContentDescription());
         assertEquals(1f,((View)value(tool(4),"label")).getAlpha(),.001f);
         press(LEFT);assertSame(tool(0),root.findFocus());
-        press(RIGHT);press(RIGHT);assertSame(tool(2),root.findFocus());
+        press(RIGHT);assertSame(tool(4),root.findFocus());
+        press(RIGHT);assertSame(tool(1),root.findFocus());
+        press(RIGHT);assertSame(tool(2),root.findFocus());
         press(LEFT);press(DOWN);assertEquals(2,value(a,"focus"));press(UP);
         capture("watch-entry");
         press(OK);press(OK);
@@ -635,7 +626,7 @@ public class HomeTest {
             assertSame(tool(i),root.findFocus());press(RIGHT);
         }
         press(LEFT);press(LEFT);assertSame(tool(1),root.findFocus());
-        press(OK);assertEquals(Library.STORE,shadowOf(a).getNextStartedActivity().getComponent().getPackageName());
+        press(OK);assertEquals(Transfer.class.getName(),shadowOf(a).getNextStartedActivity().getComponent().getClassName());
     }
     @Test public void removingStockWhileFocusedDropsShortcutOnly()throws Exception{
         app(Library.STOCK,-1,Intent.CATEGORY_LAUNCHER);open(null,false);

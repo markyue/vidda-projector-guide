@@ -493,7 +493,7 @@ public final class Home extends Activity {
         if(uhd.active())getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         for(int n=0;n<5;n++){
             final int id=n==4?WATCH:n-4;
-            final String name=new String[]{"控制中心","传应用","开屏助手","系统设置","影视直达"}[n];
+            final String name=new String[]{"控制中心","传安装包","开屏助手","系统设置","影视直达"}[n];
             ToolButton t=new ToolButton(n==0?5:n);
             t.setFocusable(true);t.setClickable(true);t.setContentDescription(name);
             t.setOnClickListener(v->activate(id));
@@ -675,15 +675,14 @@ public final class Home extends Activity {
         transfer=null;
         for(Library.Tile t:tiles)if(Library.STORE.equals(t.pkg)){transfer=t;break;}
         ToolButton send=buttons.get(1),apps=buttons.get(0);
-        int visible=transfer==null?View.GONE:View.VISIBLE;
-        send.setVisibility(visible);send.label.setVisibility(visible);
+        send.setVisibility(View.VISIBLE);send.label.setVisibility(View.VISIBLE);
         ToolButton watch=buttons.get(4);
         watch.setVisibility(origins.any()?View.VISIBLE:View.GONE);
         watch.label.setVisibility(watch.getVisibility());
         int x=TvTheme.TOOL_X;
         place(buttons.get(3),x,78);
         place(buttons.get(2),x-=TvTheme.STEP,78);
-        if(transfer!=null)place(send,x-=TvTheme.STEP,78);
+        place(send,x-=TvTheme.STEP,78);
         if(origins.any())place(watch,x-=TvTheme.STEP,78);
         place(apps,x-TvTheme.STEP,78);
         toolbar(focus);
@@ -701,7 +700,7 @@ public final class Home extends Activity {
         controls.setVisibility(open?View.GONE:View.VISIBLE);
         if(origins.any()){
             ToolButton w=buttons.get(4);
-            int dx=open?0:px(transfer==null?TvTheme.STEP:2*TvTheme.STEP);
+            int dx=open?0:px(2*TvTheme.STEP);
             w.setTranslationX(dx);w.label.setTranslationX(dx);
         }
     }
@@ -776,8 +775,8 @@ public final class Home extends Activity {
         if(t==null)return;
         if(menu==null){menu=new AppMenu();root.addView(menu,new FrameLayout.LayoutParams(-1,-1));}
         boolean home=page==0;
-        if(home)menu.show(t,item,true,new String[]{"从主界面移除","读取自选图标","恢复应用图标","取消"},"长按确定键可拿起并移动");
-        else menu.show(t,item,false,new String[]{"添加到主界面","读取自选图标","恢复应用图标","取消"},"主界面已有 "+firstCount+" / "+HomeApps.MAX+" 个");
+        if(home)menu.show(t,item,true,new String[]{"从主界面移除","卸载应用","读取自选图标","恢复应用图标","取消"},"长按确定键可拿起并移动");
+        else menu.show(t,item,false,new String[]{"添加到主界面","卸载应用","读取自选图标","恢复应用图标","取消"},"主界面已有 "+firstCount+" / "+HomeApps.MAX+" 个");
     }
     private void choose(int option){
         if(menu==null || !menu.open)return;
@@ -785,10 +784,11 @@ public final class Home extends Activity {
         menu.close();
         // A package refresh may have changed the grid while the menu was open.
         if(t==null || item>=cards.size() || cards.get(item).item!=t || home!=(page==0))return;
-        if(option==1 || option==2){
-            LocalTile.preferOriginal(this,t.pkg,option==2);
+        if(option==1){ uninstallApp(t); return; }
+        if(option==2 || option==3){
+            LocalTile.preferOriginal(this,t.pkg,option==3);
             cards.get(item).releaseArt();fill();
-            toast(option==2?"已恢复应用图标":"如未找到有效图片，将使用应用图标");
+            toast(option==3?"已恢复应用图标":"如未找到有效图片，将使用应用图标");
             return;
         }
         List<String> next=visiblePins();
@@ -806,6 +806,18 @@ public final class Home extends Activity {
             savePins(next);edits++;arrange(false,keep);
             toast("已添加到主界面："+t.name);
         }
+    }
+    // System uninstall confirmation handles the actual removal. A system app
+    // has no uninstall dialog, so say so instead of opening an empty screen.
+    private void uninstallApp(Library.Tile t){
+        try{
+            android.content.pm.ApplicationInfo ai=getPackageManager().getApplicationInfo(t.pkg,0);
+            if((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0||(ai.flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0){
+                toast("系统应用不能卸载");return;
+            }
+        }catch(android.content.pm.PackageManager.NameNotFoundException missing){toast("应用不存在");return;}
+        try{startActivity(new Intent(Intent.ACTION_DELETE,android.net.Uri.parse("package:"+t.pkg)));}
+        catch(RuntimeException failed){toast("无法打开卸载界面");}
     }
     private void menuKey(KeyEvent e){
         if(e.getAction()!=KeyEvent.ACTION_DOWN)return;
@@ -1125,7 +1137,6 @@ public final class Home extends Activity {
     private void move(int to){
         // Skip the absent shortcut from either direction. Up from column
         // three and a restored transfer selection both fall back to Apps.
-        if(to==-3 && transfer==null)to=focus==-4?-2:-4;
         if(to==WATCH && !origins.any())to=-4;
         if(to==WATCH){
             if(directFocus(buttons.get(4)))focus=WATCH;
@@ -1149,11 +1160,11 @@ public final class Home extends Activity {
         if(focus<0){
             if(code==21){
                 if(focus==WATCH)move(-4);
-                else if(origins.any() && (focus==-3 || focus==-2 && transfer==null))move(WATCH);
+                else if(origins.any() && focus==-3)move(WATCH);
                 else move(Math.max(-5,focus-1));
             }
             if(code==22){
-                if(focus==WATCH)move(transfer==null?-2:-3);
+                if(focus==WATCH)move(-3);
                 else if(focus==-4 && origins.any())move(WATCH);
                 else move(Math.min(-1,focus+1));
             }
@@ -1313,6 +1324,7 @@ public final class Home extends Activity {
         if(item==-4){if(page>0)change(0,0);else if(firstCount==0 && lastPage()>0)change(1,0);else activate(-2);return;}
         if(item==-2){show(new Intent(this,Main.class));return;}
         if(item==-1){show(new Intent(Settings.ACTION_SETTINGS));return;}
+        if(item==-3){show(new Intent(this,Transfer.class));return;}
         Library.Tile tile;
         if(item==-3)tile=transfer;
         else if(item>=0 && item<cards.size())tile=cards.get(item).item;

@@ -8,8 +8,8 @@ android {
         applicationId = "tv.c3s.guide.live"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10303
-        versionName = "1.3.3"
+        versionCode = 10304
+        versionName = "1.3.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -335,18 +335,18 @@ public class CustomAppsTest {
             assertNull(LocalTile.read(ctx,pkg));
             writeTile(file,352,Bitmap.CompressFormat.JPEG);
             int generation=(int)value(a,"artGeneration");
-            press(MENU);press(DOWN);press(OK);waitForUI(400);
+            press(MENU);press(DOWN);press(DOWN);press(OK);waitForUI(400);
             assertFalse(menuOpen());assertTrue((int)value(a,"artGeneration")>generation);
             assertNotNull(LocalTile.read(ctx,pkg));assertTrue((boolean)value(card(0),"loaded"));
             BitmapShader image=(BitmapShader)value(card(0),"image");assertNotNull(image);
             Bitmap sample=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888);
             Paint brush=new Paint();brush.setShader(image);new Canvas(sample).drawPaint(brush);
             assertEquals(204,Color.red(sample.getPixel(0,0)),4);
-            press(MENU);press(DOWN);press(DOWN);press(OK);waitForUI(300);
+            press(MENU);press(DOWN);press(DOWN);press(DOWN);press(OK);waitForUI(300);
             assertNull(LocalTile.read(ctx,pkg));assertTrue(file.isFile());
             assertTrue((boolean)value(card(0),"loaded"));
             assertEquals(SIX,row(6));assertNull(saved());assertEquals(0,value(a,"focus"));
-            press(MENU);press(DOWN);press(OK);waitForUI(300);
+            press(MENU);press(DOWN);press(DOWN);press(OK);waitForUI(300);
             assertNotNull(LocalTile.read(ctx,pkg));
         }finally{java.nio.file.Files.deleteIfExists(file.toPath());}
     }

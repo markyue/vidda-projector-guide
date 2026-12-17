@@ -49,7 +49,9 @@ class ReleaseTest(unittest.TestCase):
         def permissions(mod):
             return {e.get(AND+"name") for e in manifests[mod].findall("uses-permission")}
         permission = deploy.WEATHER+".permission.BRIEF"
-        self.assertEqual({permission}, permissions("home"))
+        self.assertEqual({permission, "android.permission.INTERNET",
+                          "android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.REQUEST_DELETE_PACKAGES"},
+                         permissions("home"))
         self.assertEqual("signature", manifests["weather"].find("permission").get(AND+"protectionLevel"))
         self.assertEqual(permission, manifests["weather"].find(".//service").get(AND+"permission"))
         self.assertEqual({"android.permission.INTERNET"}, permissions("weather"))
