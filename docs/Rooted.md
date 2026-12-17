@@ -85,7 +85,7 @@ settings get global com.jamdeo.updateservice_block
 pm list packages -d | grep -E 'updateservice|usbupgrade|playerupdate'
 ```
 
-参考机原值：`ota_block=0`、`com.jamdeo.updateservice_block=0`，三个包原本都未停用。
+参考机原值：`ota_block=0`、`com.jamdeo.updateservice_block=0`，四个包原本都未停用。
 
 ### 阻断
 
@@ -139,4 +139,4 @@ pm enable com.hisense.playerupdate
 
 若原值不是 0（或原来未设置），用 `settings delete global ota_block` 等方式恢复原状。`pm enable` 后系统包与更新入口恢复；`update_engine` 从未停过，无需单独处理。
 
-**提醒**：三个包被停用后，系统升级入口（以及 USB 升级、播放器更新）均不可用；请不要在无法恢复的设备上照抄。本页步骤只在已自行 root 的参考机上核对过；**本仓库不提供 root 获取方法**，也不提供刷机包或降级方法。
+**提醒**：四个包被停用后，系统升级入口（以及 USB 升级、播放器更新）均不可用；请不要在无法恢复的设备上照抄。本页步骤只在已自行 root 的参考机上核对过；**本仓库不提供 root 获取方法**，也不提供刷机包或降级方法。
