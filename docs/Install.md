@@ -2,14 +2,14 @@
 
 [首页](../README.md) · [智能体完整流程](../AGENTS.md) · [调试与遥控](Debugging.md) · [壁纸与屏保](Wallpaper.md) · [替代图标](Icons.md) · [轻直播](Live.md) · [系统精简](Optimize.md)
 
-**社区版 v1.3.1** 适用于参考机型海信 Vidda C3S。请先确认设备有可用的原主屏、实体遥控器和返回设置的路径。保留原厂聚好看及系统设置，先装应用、试开、验收，再决定是否切换主屏或精简。不会自动授予无障碍权限，不含个人频道清单，不要求常开电脑。
+**社区版 v1.3.2** 适用于参考机型海信 Vidda C3S。请先确认设备有可用的原主屏、实体遥控器和返回设置的路径。保留原厂聚好看及系统设置，先装应用、试开、验收，再决定是否切换主屏或精简。不会自动授予无障碍权限，不含个人频道清单，不要求常开电脑。
 
 已有三包时优先看[自动升级](Upgrade.md)。会先检查默认主屏和开机标记，不重复配置已有设置。选择[洛杉矶 4K 夜景](Wallpaper.md#mac-la)时需单独授权取片。
 
 ## 不用电脑
 
-1. 在 [v1.3.1 发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.1) 下载三个 APK。用可信工具分别核对 [SHA-256 摘要](../release/1.3.1/SHA256SUMS)。使用同一版本的整套应用，桌面和天气必须同签名。
-2. 如果设备允许通过 U 盘或文件管理器安装，按 `C3S-Weather-1.3.1.apk`、`C3S-Live-1.3.1.apk`、`C3S-Home-1.3.1.apk` 顺序安装。本人判断系统安装提示。提示签名不符、版本冲突、系统阻止时停下，不要卸载原软件来消除冲突。
+1. 在 [v1.3.2 发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.2) 下载三个 APK。用可信工具分别核对 [SHA-256 摘要](../release/1.3.2/SHA256SUMS)。使用同一版本的整套应用，桌面和天气必须同签名。
+2. 如果设备允许通过 U 盘或文件管理器安装，按 `C3S-Weather-1.3.2.apk`、`C3S-Live-1.3.2.apk`、`C3S-Home-1.3.2.apk` 顺序安装。本人判断系统安装提示。提示签名不符、版本冲突、系统阻止时停下，不要卸载原软件来消除冲突。
 3. 从应用列表试开轻桌面，按下看更多应用，进入设置再返回。测试常用视频客户端的画面和声音。天气通过桌面顶栏进入，没有单独的启动图标。直播首次应显示添加频道的提示。
 4. 手动记录原来的主屏和开机信号源。在设备提供的默认应用设置里选择轻桌面作为主屏，按实体主页键检查。若设置入口隐藏或重启后回到厂家桌面，请看下面的[开机核验](#开机直接进轻桌面)。手动安装不会生成电脑端恢复记录。
 5. 手动回退时，关闭本次启用的开屏助手，先在系统界面重新选择并验证原主屏，恢复原信号源。若另用电脑改过开机属性，也要按原记录恢复。确认原主屏和开机都可用后，才考虑删除自己新装且不再需要的应用。
@@ -18,7 +18,7 @@
 
 ### 1. 准备与只读核验
 
-使用[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.3.1/c3s-guide-1.3.1-offline.zip)或[对应版本的源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.3.1.zip)，保留完整 `release/` 目录，包括历史版本清单。以下命令在源码根目录、同一个 POSIX shell 终端逐条运行。需要 Python 3.9 以上版本和 Android Platform-Tools，无需开发密钥或编译环境。Windows 可用 `py -3`，变量和私有目录使用本机等效写法。
+使用[离线部署包](https://github.com/markyue/vidda-c3s-guide/releases/download/v1.3.2/c3s-guide-1.3.2-offline.zip)或[对应版本的源码包](https://github.com/markyue/vidda-c3s-guide/archive/refs/tags/v1.3.2.zip)，保留完整 `release/` 目录，包括历史版本清单。以下命令在源码根目录、同一个 POSIX shell 终端逐条运行。需要 Python 3.9 以上版本和 Android Platform-Tools，无需开发密钥或编译环境。Windows 可用 `py -3`，变量和私有目录使用本机等效写法。
 
 如果还没有调试权限，先按[从实体遥控器到授权调试](Debugging.md)操作。支持的固件可以在没有 ADB 时运行 `python3 tools/remote/c3s_remote.py --ip "$IP" --developer` 请求显示设置，机主亲自开启、配对与授权。已连接时直接使用同一终端中的 `TARGET`，网络连接为完整的 IP 和**连接端口**，有线连接为准确的设备序列号。
 
@@ -51,10 +51,10 @@ python3 tools/deploy.py fetch
 python3 tools/deploy.py -s "$TARGET" install
 ```
 
-`fetch` 按[清单](../release/1.3.1/manifest.json)逐个校验长度和 SHA-256。三个文件都要显示 `SHA-256 OK`。使用可信来源的版本清单。需要单独复核证书时，按[签名检查](Build.md#核验-v131)操作。
+`fetch` 按[清单](../release/1.3.2/manifest.json)逐个校验长度和 SHA-256。三个文件都要显示 `SHA-256 OK`。使用可信来源的版本清单。需要单独复核证书时，按[签名检查](Build.md#核验-v131)操作。
 
 - **离线部署包**　目录中应有 `apks/` 和三份 APK。只要根目录存在 `apks/`，工具就只做本地校验，缺文件也不会联网。缺少目录或校验不符时先重新取得完整离线包。离线指部署时无需上网下载 APK，电脑须事先具备 Python 与 adb，天气和直播按实际使用联网。
-- **普通源码包**　若没有 `apks/`，缺失的 APK 会从指定发行版下载到 `~/.cache/vidda-c3s-guide/1.3.1/`。下载受限时可从[发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.1)取得同名文件放在缓存中，再执行 `fetch` 核对。
+- **普通源码包**　若没有 `apks/`，缺失的 APK 会从指定发行版下载到 `~/.cache/vidda-c3s-guide/1.3.2/`。下载受限时可从[发行页](https://github.com/markyue/vidda-c3s-guide/releases/tag/v1.3.2)取得同名文件放在缓存中，再执行 `fetch` 核对。
 - **自选目录**　把 `APK_DIR` 设为包含三包的目录，用 `python3 tools/deploy.py --cache "$APK_DIR" fetch` 核验。预演和安装也要在子命令之前指定同一 `--cache "$APK_DIR"`。离线包里改用其他目录仍然只核验本地文件。
 
 | 预演标识 | 实际安装行为 |
@@ -64,7 +64,7 @@ python3 tools/deploy.py -s "$TARGET" install
 | `UPDATE` | 识别出受支持的旧版，使用覆盖安装，保留应用数据。本轮恢复不会降级或删除它 |
 | `STOP` 或非零退出码 | 不继续下一条写命令。先定位版本、摘要、设备、播放或访问权限问题 |
 
-#### 从 v1.0.0、v1.0.1、v1.0.2、v1.1.0、v1.2.0 或 v1.3.0 升级
+#### 从 v1.0.0、v1.0.1、v1.0.2、v1.1.0、v1.2.0、v1.3.0 或 v1.3.1 升级
 
 已装三包时，优先让智能体按[自动升级](Upgrade.md)执行，工具核实目标后会自动校验与覆盖。需要手动分步升级再继续下文。
 

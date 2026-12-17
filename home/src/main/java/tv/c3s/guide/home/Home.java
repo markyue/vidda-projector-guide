@@ -77,6 +77,7 @@ public final class Home extends Activity {
     private ClockPanel clockPanel;
     private HeaderGlass header;
     private boolean laidOut,expanded;
+    private final Runnable warmCards=()->{for(Card c:favorites)c.warm();};
     private int sceneRequest;
     private long[] sceneRevision;
     // Direct Boot: while the user is still locked (credential storage unavailable),
@@ -540,6 +541,23 @@ public final class Home extends Activity {
         }else if(raw instanceof Boolean)UhdStage.choose(this,(Boolean)raw);
         else if(raw instanceof Number)UhdStage.choose(this,((Number)raw).intValue()!=0);
     }
+    // Wallpaper plus the full-screen shade gradient, baked once off the main
+    // thread. One bitmap pass replaces the bitmap pass and the gradient pass.
+    static Bitmap composeScene(Bitmap src){
+        if(src==null)return null;
+        int w=src.getWidth(),h=src.getHeight();
+        try{
+            Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            Canvas cc=new Canvas(out);
+            cc.drawBitmap(src,0,0,null);
+            Paint q=new Paint();
+            q.setShader(new LinearGradient(0,0,0,h,new int[]{0x280b0d12,0x080b0d12,0x00000000,0x08000000,0x30141824},
+                new float[]{0,.25f,.48f,.68f,1},Shader.TileMode.CLAMP));
+            cc.drawRect(0,0,w,h,q);
+            out.prepareToDraw();
+            return out;
+        }catch(RuntimeException|OutOfMemoryError notNow){return null;}
+    }
     private int artScale(){return uhd!=null && uhd.active()?2:1;}
     private void wallpaper(){
         if(!normal)return;
@@ -561,10 +579,11 @@ public final class Home extends Activity {
             if(b!=null)b.prepareToDraw();
             // One tiny color sample for the shelf. Never sample the screen or a video.
             Bitmap tint=b==null?null:Bitmap.createScaledBitmap(b,48,27,true);
+            final Bitmap composed=composeScene(b);
             ui.post(()->{
                 if(isDestroyed() || !normal || backdrop==null || request!=sceneRequest)return;
                 sceneRevision=loaded;
-                wallpaper=b;backdrop.tint(tint);backdrop.invalidate();rail.invalidate();shade.invalidate();
+                wallpaper=b;backdrop.tint(tint);backdrop.scene(composed);backdrop.invalidate();rail.invalidate();shade.invalidate();
                 flight.asset(scene.movie,scene.bundled);
                 if(welcome!=null && b!=null){
                     replaceWelcome(b);
@@ -949,6 +968,7 @@ public final class Home extends Activity {
         laidOut=true;
         welcomeReady();
         if(awake)fill();
+        ui.removeCallbacks(warmCards);ui.postDelayed(warmCards,300);
     }
     // The same five or six favorite views stay on screen during the entire
     // journey. A single driver also moves the translucent shelf and lower rows.
@@ -1466,6 +1486,10 @@ public final class Home extends Activity {
         boolean loaded;
         private BitmapShader image;
         private String label="";
+        private Bitmap cache;
+        private float cacheW,cacheH;
+        private final RectF cacheDst=new RectF();
+        private static final float CACHE_PAD=26f;
         Card(int id,boolean primary){
             super(Home.this);main=primary;
             setFocusable(true);setClickable(true);setDefaultFocusHighlightEnabled(false);
@@ -1481,7 +1505,7 @@ public final class Home extends Activity {
         Object[] save(){return new Object[]{item,image,loaded,label,getContentDescription()};}
         void restore(Object[] v){
             item=(Library.Tile)v[0];image=(BitmapShader)v[1];loaded=(Boolean)v[2];label=(String)v[3];
-            setContentDescription((CharSequence)v[4]);invalidate();
+            cache=null;setContentDescription((CharSequence)v[4]);invalidate();
         }
         // dx: start offset for a glide into place, NaN keeps the current translation.
         void pose(boolean lifted,boolean dim,float dx){
@@ -1498,6 +1522,7 @@ public final class Home extends Activity {
         void bind(Library.Tile t){
             if(t==item)return;
             item=t;
+            cache=null;
             releaseArt();
             String name=t==null?"":t.name;
             setContentDescription(name);
@@ -1505,11 +1530,11 @@ public final class Home extends Activity {
             setVisibility(t==null?INVISIBLE:VISIBLE);
         }
         void releaseArt(){
-            loaded=false;
+            loaded=false;cache=null;
             if(image!=null){image=null;invalidate();}
         }
         void picture(Bitmap bitmap){
-            loaded=true;
+            loaded=true;cache=null;
             image=null;
             if(bitmap!=null){
                 image=new BitmapShader(bitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
@@ -1538,6 +1563,28 @@ public final class Home extends Activity {
             focusMotion.addUpdateListener(anim->{emphasis=(float)anim.getAnimatedValue();invalidate();});
             focusMotion.start();
         }
+        // Unfocused cards keep their continuous-curvature squircle by baking
+        // the whole chrome+art once at 2x; only the focused / animating card
+        // records the vector path per frame.
+        private void buildCache(TileFrame box,float w,float h){
+            try{
+                int bw=Math.round((w+2*CACHE_PAD)*2f),bh=Math.round((h+2*CACHE_PAD)*2f);
+                Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);
+                Canvas cc=new Canvas(b);cc.scale(2f,2f);cc.translate(CACHE_PAD,CACHE_PAD);
+                Paint q=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG|Paint.FILTER_BITMAP_FLAG);
+                box.draw(cc,q,image==null?art.slate:image,0f);
+                if(image==null && loaded && !label.isEmpty()){
+                    tileText.setColor(TvTheme.TEXT);
+                    cc.drawText(label,0,Character.charCount(label.codePointAt(0)),w/2,h/2+11,tileText);
+                }
+                cache=b;cacheW=w;cacheH=h;
+            }catch(RuntimeException|OutOfMemoryError e){cache=null;cacheW=cacheH=-1;}
+        }
+        void warm(){
+            if(emphasis>0f || moving>=0 || getVisibility()!=VISIBLE)return;
+            TileFrame box=main && firstCount<=5?TileFrame.FIVE:TileFrame.SIX;
+            if(cache==null || cacheW!=box.width || cacheH!=box.height)buildCache(box,box.width,box.height);
+        }
         @Override protected void onDetachedFromWindow(){
             if(focusMotion!=null){focusMotion.cancel();focusMotion=null;}
             super.onDetachedFromWindow();
@@ -1552,10 +1599,21 @@ public final class Home extends Activity {
             c.save();c.scale(scale,scale);
             c.save();c.translate((main?mainSlot():SLOT)/2f,main?95f:TvTheme.CARD_TOP+h/2);
             c.scale(zoom,zoom);c.translate(-w/2,-h/2);
-            box.draw(c,p,image==null?art.slate:image,moving>=0?(lifted?1:0):emphasis);
-            if(image==null && loaded && !label.isEmpty()){
-                tileText.setColor(TvTheme.TEXT);
-                c.drawText(label,0,Character.charCount(label.codePointAt(0)),w/2,h/2+11,tileText);
+            boolean cached=false;
+            if(emphasis<=0f && moving<0){
+                if(cache==null || cacheW!=w || cacheH!=h)buildCache(box,w,h);
+                cached=cache!=null;
+            }
+            if(cached){
+                p.setShader(null);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setColor(0xffffffff);
+                cacheDst.set(-CACHE_PAD,-CACHE_PAD,w+CACHE_PAD,h+CACHE_PAD);
+                c.drawBitmap(cache,null,cacheDst,p);
+            }else{
+                box.draw(c,p,image==null?art.slate:image,moving>=0?(lifted?1:0):emphasis);
+                if(image==null && loaded && !label.isEmpty()){
+                    tileText.setColor(TvTheme.TEXT);
+                    c.drawText(label,0,Character.charCount(label.codePointAt(0)),w/2,h/2+11,tileText);
+                }
             }
             c.restore();
             if(!main && moving<0){
@@ -1695,7 +1753,11 @@ public final class Home extends Activity {
         int shelf;
         Atmosphere(){super(Home.this);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void dockCount(int n){if(n!=shelf){shelf=n;rail.invalidate();}}
+        Bitmap sceneMix;
+        void scene(Bitmap b){sceneMix=b;}
+        int hazeVersion;
         void tint(Bitmap b){
+            hazeVersion++;
             if(b==null){haze=null;return;}
             Matrix m=new Matrix();m.setScale(1920f/b.getWidth(),1080f/b.getHeight());
             haze=new BitmapShader(b,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
@@ -1707,8 +1769,8 @@ public final class Home extends Activity {
             shade=new LinearGradient(0,0,0,h,new int[]{0x280b0d12,0x080b0d12,0x00000000,0x08000000,0x30141824},
                 new float[]{0,.25f,.48f,.68f,1},Shader.TileMode.CLAMP);
         }
-        private void shelf(Canvas c){
-            float x=960-shelf*mainSlot()/2f-24,w=1920-2*x,y=TvTheme.SHELF_Y,h=TvTheme.SHELF_H,r=TvTheme.SHELF_R;
+        private Bitmap shelfCache; private int shelfKey=-1;
+        private void shelfArt(Canvas c,float x,float w,float y,float h,float r){
             p.setShader(null);p.setStyle(Paint.Style.FILL);
             for(int i=6;i>0;i--){
                 float d=i*3;
@@ -1725,12 +1787,33 @@ public final class Home extends Activity {
             }
             p.setStyle(Paint.Style.FILL);
         }
+        // The shelf is a stack of nine large translucent round rects. Painting
+        // it every frame cost ~20 ms before. Freeze it once per card count
+        // into a 2x bitmap and blit that single layer instead.
+        private void shelf(Canvas c){
+            float x=960-shelf*mainSlot()/2f-24,w=1920-2*x,y=TvTheme.SHELF_Y,h=TvTheme.SHELF_H,r=TvTheme.SHELF_R;
+            int key=(shelf*1000+mainSlot())*31+hazeVersion;
+            if(shelfCache==null || shelfKey!=key){
+                shelfKey=key;
+                int pad=20;
+                Bitmap b=Bitmap.createBitmap(Math.round((w+2*pad)*2),Math.round((h+2*pad)*2),Bitmap.Config.ARGB_8888);
+                Canvas cc=new Canvas(b);cc.scale(2f,2f);cc.translate(-(x-pad),-(y-pad));
+                shelfArt(cc,x,w,y,h,r);
+                shelfCache=b;
+            }
+            p.setShader(null);p.setStyle(Paint.Style.FILL);p.setAlpha(255);p.setColor(0xffffffff);
+            c.drawBitmap(shelfCache,null,new RectF(x-20,y-20,x+w+20,y+h+20),p);
+        }
         @Override protected void onDraw(Canvas c){
             p.setColor(Color.WHITE);p.setShader(null);
             boolean motion=flight!=null && flight.motion;
-            if(!motion){p.setShader(base);c.drawRect(bounds,p);p.setShader(null);}
-            if(!motion && wallpaper!=null)c.drawBitmap(wallpaper,null,bounds,p);
-            if(motion || wallpaper!=null){p.setShader(shade);c.drawRect(bounds,p);p.setShader(null);}
+            if(!motion && wallpaper!=null && sceneMix!=null){
+                c.drawBitmap(sceneMix,null,bounds,p);
+            }else{
+                if(!motion && (wallpaper==null || wallpaper.hasAlpha())){p.setShader(base);c.drawRect(bounds,p);p.setShader(null);}
+                if(!motion && wallpaper!=null)c.drawBitmap(wallpaper,null,bounds,p);
+                if(motion || wallpaper!=null){p.setShader(shade);c.drawRect(bounds,p);p.setShader(null);}
+            }
         }
     }
 }
