@@ -1,6 +1,6 @@
-# 聚合搜索（开发中）
+# 聚合搜索
 
-> 状态：**私有版 2.4.30 已实装并实测**；社区版源码目前仍为 v1.3.5，尚未移植此功能。界面为第一版实现，后续会继续优化视觉与交互。
+> 状态：**私有版 2.4.30 已实装并实测；社区版主分支 `home/` 已移植同一套搜索页、中央快捷条与功能开关**（截至本次提交，尚未打包新的社区 Release APK / tag，因此正式 Release 仍为 v1.3.5）。界面为第一版实现，后续会继续优化视觉与交互。
 
 ## 做了什么
 
@@ -19,5 +19,11 @@
 ## 依赖与限制
 
 - 搜索数据来自聚好看搜索/详情接口，需要一份有效的聚好看登录会话与派生签名（本地文件 `jhk_session.json`，**不入库、不随仓库分发**）。会话过期后需更新。
+- 社区版不内置会话：**未检测到会话时，中央搜索条与遥控搜索快捷键自动隐藏**（其它功能不受影响）。启用方法：把自备的 `jhk_session.json` 放入应用的私有外部目录（无需 root）：
+  ```sh
+  adb shell mkdir -p /sdcard/Android/data/tv.c3s.guide.home/files
+  adb push jhk_session.json /sdcard/Android/data/tv.c3s.guide.home/files/jhk_session.json
+  ```
+  或在自建 APK 时把它放到 `home/src/main/assets/jhk_session.json`（不进 Git）。文件结构见私有仓库的 `app/assets/jhk_session.template`（`{"params": {...}, "secret": "..."}`）。也可用 `adb run-as` 写入应用内部 `files/jhk_session.json`。配置后回到桌面（或重启应用）即可看到中央搜索条；文件缺失时搜索页会提示未配置会话。
 - 腾讯/优酷的跳转与聚好看的直启依赖目标 App 当前导出的组件或 URL scheme；固件或 App 升级后可能变化，需要重新适配。
-- 社区版尚未包含此功能；后续移植与界面优化进展以仓库更新为准。
+- 界面与交互还会继续优化；社区 Release 打包/署名发布进展以仓库 Release 为准。

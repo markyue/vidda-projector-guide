@@ -53,9 +53,11 @@ public final class Home extends Activity {
     // 首页右上角固定显示 看电视(-4) / 影视点播(-3) / 设置(-2) 三个按钮。
     private final List<ToolButton> buttons=new ArrayList<>();
     private ToolButton liveButton,watchButton;
+    private SearchDock searchDock;
+    private boolean searchDockEnabled=true, searchKeyEnabled=true, clockWeatherEnabled=true;
     // Created only after the user is unlocked, together with the normal desktop.
     private Library.Origins origins;
-    private static final int LIVE=-4,WATCH=-3,SETTINGS=-2;
+    private static final int LIVE=-4,WATCH=-3,SETTINGS=-2,DOCK=-6;
     private static java.lang.ref.WeakReference<Home> self=new java.lang.ref.WeakReference<>(null);
     // Keep existing defaults on upgrade. Only an explicit pin fills the sixth slot.
     private static final int GRID=HomeApps.MAX, PAGE=GRID*3;
@@ -502,6 +504,13 @@ public final class Home extends Activity {
         addTool(liveButton,LIVE,1474,"看电视");
         addTool(watchButton,WATCH,1592,"影视点播");
         addTool(controls,SETTINGS,TvTheme.TOOL_X,"设置");
+        searchDockEnabled=FeatureToggles.searchBox(this) && SearchActivity.sessionAvailable(this);
+        searchKeyEnabled=FeatureToggles.searchShortcut(this) && SearchActivity.sessionAvailable(this);
+        clockWeatherEnabled=FeatureToggles.clockWeather(this);
+        applyClockWeather();
+        searchDock=new SearchDock();
+        root.addView(searchDock,at(540,470,840,100));
+        searchDock.setVisibility(searchDockEnabled?View.VISIBLE:View.INVISIBLE);
         IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_PACKAGE_ADDED);f.addAction(Intent.ACTION_PACKAGE_REMOVED);
         f.addAction(Intent.ACTION_PACKAGE_CHANGED);f.addAction(Intent.ACTION_PACKAGE_REPLACED);
         f.addDataScheme("package");
@@ -957,6 +966,7 @@ public final class Home extends Activity {
         float alpha=1-Math.min(1,value*1.65f);
         header.setTranslationY(-px(135)*value);header.setAlpha(alpha);
         for(ToolButton t:buttons){t.setAlpha(alpha);t.label.setAlpha(alpha);}
+        if(searchDock!=null){searchDock.setAlpha(alpha);searchDock.setTranslationY(-px(60)*value);}
         shade.setAlpha(value);
     }
     private void scrollToApps(boolean home,boolean animate){
@@ -965,6 +975,7 @@ public final class Home extends Activity {
         header.setImportantForAccessibility(home?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         weather.setClickable(home);
         for(ToolButton t:buttons)t.setClickable(home);
+        if(searchDock!=null){boolean show=home && searchDockEnabled;searchDock.setVisibility(searchDockEnabled?View.VISIBLE:View.INVISIBLE);searchDock.setClickable(show);searchDock.setFocusable(show);searchDock.setImportantForAccessibility(show?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         slideEnd=home?0:1;
         if(!animate || Math.abs(slideEnd-travel)<.001f || !android.animation.ValueAnimator.areAnimatorsEnabled()){
             frame(slideEnd);moreLayer.setVisibility(home?View.INVISIBLE:View.VISIBLE);return;
@@ -1091,9 +1102,11 @@ public final class Home extends Activity {
         return v.requestFocus();
     }
     private void move(int to){
-        // -5 is the weather card; -4..-2 are the fixed tools in left-to-right order.
-        if(to==-5){
-            if(directFocus(weather))focus=-5;
+        // -6 is the central search dock; -5 is the weather card; -4..-2 are the fixed tools.
+        if(to==DOCK){
+            if(searchDockEnabled && directFocus(searchDock))focus=DOCK;
+        }else if(to==-5){
+            if(clockWeatherEnabled && directFocus(weather))focus=-5;
         }else if(to<0){
             int at=to+4;
             if(at>=0 && at<buttons.size() && directFocus(buttons.get(at)))focus=to;
@@ -1110,16 +1123,23 @@ public final class Home extends Activity {
     private void arrow(int code){
         if(opening)return;
         if(focus<0){
-            if(code==21 && focus>-5)move(focus-1);
+            if(code==21 && focus>-5 && !(focus==LIVE && !clockWeatherEnabled))move(focus-1);
             if(code==22 && focus<SETTINGS)move(focus+1);
-            if(code==20)move(focus==-5?0:backFrom);
+            if(code==19 && focus==DOCK)move(LIVE);
+            if(code==20){
+                if(focus==DOCK)move(backFrom);
+                else if(focus==-5)move(0);
+                else move(searchDockEnabled?DOCK:backFrom);
+            }
             return;
         }
         if(page==0){
             if(code==19){
                 backFrom=focus;
-                // Column 0 rises to weather; the rest rise into the fixed tools.
-                move(focus<=0?-5:focus==1?LIVE:focus==2?WATCH:SETTINGS);
+                // 高频搜索入口在视觉中央：任意收藏应用向上一步即到搜索条。
+                if(searchDockEnabled)move(DOCK);
+                else if(clockWeatherEnabled)move(focus<=0?-5:focus==1?LIVE:focus==2?WATCH:SETTINGS);
+                else move(focus<=1?LIVE:focus==2?WATCH:SETTINGS);
             }else if(code==20)change(1,Math.min(focus,GRID-1));
             else if(code==21 && focus>0)move(focus-1);
             else if(code==22 && focus+1<cards.size())move(focus+1);
@@ -1174,6 +1194,12 @@ public final class Home extends Activity {
             return true;
         }
         if(down && key!=KeyEvent.KEYCODE_UNKNOWN)discardEarly();
+        // 遥控器上的搜索/收藏(爱心)/语音助手类按键均可直接呼出搜索（需已配置聚好看会话）。
+        if(down && e.getRepeatCount()==0 && searchKeyEnabled && (key==KeyEvent.KEYCODE_SEARCH || key==KeyEvent.KEYCODE_BOOKMARK
+                || key==KeyEvent.KEYCODE_ASSIST || key==KeyEvent.KEYCODE_VOICE_ASSIST || key==KeyEvent.KEYCODE_STAR)){
+            activate(DOCK);
+            return true;
+        }
         if(key>=19 && key<=22){
             if(down){
                 cancelHold();
@@ -1255,6 +1281,11 @@ public final class Home extends Activity {
             opening=true;discardEarly();ui.postDelayed(releaseOpen,500);
             WatchHub.background(wallpaper);
             show(new Intent(this,WatchHub.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            return;
+        }
+        if(item==DOCK){
+            SkipService.stopWatching();
+            show(new Intent(this,SearchActivity.class));
             return;
         }
         if(item==LIVE){openLive();return;}
@@ -1364,6 +1395,7 @@ public final class Home extends Activity {
     }
     private void resumeNormal(){
         if(!normal || climate==null)return;
+        applyToggles();
         awake=true;SkipService.stopWatching();SkipService.endRoute();
         routeBootLive();
         load();
@@ -1371,6 +1403,29 @@ public final class Home extends Activity {
         updateTime.run();
         wallpaper();climate.resume();retry();
         if(hasWindowFocus())resumeFlight();
+    }
+    /** 从设置返回时重新读取功能开关：显隐中央搜索条、启停遥控搜索快捷键、显隐时钟天气。无会话时搜索入口自动隐藏。 */
+    private void applyToggles(){
+        boolean avail=SearchActivity.sessionAvailable(this);
+        boolean box=FeatureToggles.searchBox(this) && avail, key=FeatureToggles.searchShortcut(this) && avail, clockW=FeatureToggles.clockWeather(this);
+        if(box==searchDockEnabled && key==searchKeyEnabled && clockW==clockWeatherEnabled)return;
+        searchDockEnabled=box;searchKeyEnabled=key;clockWeatherEnabled=clockW;
+        applyClockWeather();
+        if(!clockW && focus==-5 && !cards.isEmpty())move(0);
+        if(searchDock!=null){
+            searchDock.setVisibility(box?View.VISIBLE:View.INVISIBLE);
+            boolean active=box && page==0;
+            searchDock.setFocusable(active);searchDock.setClickable(active);
+            searchDock.setImportantForAccessibility(active?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        if(!box && focus==DOCK && !cards.isEmpty())move(backFrom>=0 && backFrom<cards.size()?backFrom:0);
+    }
+    /** 时钟与天气组件（左上角 时间/日期/天气）。关闭后整组不显示也不可聚焦。 */
+    private void applyClockWeather(){
+        if(clock==null || day==null || weather==null)return;
+        int vis=clockWeatherEnabled?View.VISIBLE:View.GONE;
+        clock.setVisibility(vis);day.setVisibility(vis);weather.setVisibility(vis);
+        if(!clockWeatherEnabled && expanded)collapseWeather();
     }
     // 开机进入=看电视直播: start live once for this boot. Back / Home after live
     // lands on this desktop; bootRouted and BootMode's BOOT_COUNT marker keep it
@@ -1674,6 +1729,42 @@ public final class Home extends Activity {
             selected=i;performClick();return true;
         }
     }
+    /** 视觉中央的一级搜索快捷入口（胶囊玻璃条）。任意收藏应用向上一步即达，按确定直接进搜索。 */
+    private final class SearchDock extends View{
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Typeface medium=UiFont.medium(Home.this);
+        SearchDock(){
+            super(Home.this);
+            setFocusable(true);setClickable(true);setContentDescription("搜索");
+            setOnClickListener(v->activate(DOCK));
+            setOnFocusChangeListener((v,on)->{
+                if(on && laidOut)focus=DOCK;
+                invalidate();
+                TvTheme.scale(this,on?TvTheme.SCALE:1f);
+            });
+        }
+        @Override protected void onDraw(Canvas c){
+            c.save();
+            boolean on=isFocused();
+            c.scale(getWidth()/840f,getHeight()/100f);
+            p.setStyle(Paint.Style.FILL);p.setShadowLayer(0,0,0,0);
+            p.setColor(on?0xfff6f8fc:0x66090d14);
+            c.drawRoundRect(2,2,838,98,49,49,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.2f);
+            p.setColor(on?0xffd9dde3:0x66ffffff);
+            c.drawRoundRect(2,2,838,98,49,49,p);
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(4.4f);
+            p.setColor(on?0xff171c23:0xfff6f8fc);
+            c.drawCircle(64,46,13,p);c.drawLine(74,56,88,70,p);
+            p.setStyle(Paint.Style.FILL);p.setTypeface(medium);p.setTextSize(34f);
+            p.setTextAlign(Paint.Align.LEFT);p.setColor(on?0xff171c23:0xfff6f8fc);
+            c.drawText("搜索电影、电视剧、综艺",112,61,p);
+            p.setTypeface(Typeface.SANS_SERIF);p.setTextSize(24f);p.setTextAlign(Paint.Align.RIGHT);
+            p.setColor(on?0xb3171c23:0xb3ffffff);
+            c.drawText(on?"按确定打开搜索":"快捷搜索",808,58,p);
+            c.restore();
+        }
+    }
     private final class ToolButton extends View{
         final int glyph; final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path symbol=new Path();
@@ -1727,6 +1818,9 @@ public final class Home extends Activity {
                     c.drawLine(30,62,48,62,p);c.drawLine(39,54,39,62,p);
                     c.drawLine(23,24,31,13,p);c.drawLine(55,24,47,13,p);
                     p.setStyle(Paint.Style.FILL);c.drawCircle(39,39,4,p);
+                    break;
+                case 8:
+                    p.setStrokeWidth(3.8f);c.drawCircle(35,35,11,p);c.drawLine(44,44,56,56,p);
                     break;
                 default:
                     c.drawCircle(39,39,7,p);c.drawCircle(39,39,15,p);p.setStrokeWidth(5);

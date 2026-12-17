@@ -16,8 +16,9 @@
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
   </queries>
-  <application android:label="轻桌面" android:icon="@drawable/icon" android:banner="@drawable/banner" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:supportsRtl="true">
+  <application android:label="轻桌面" android:icon="@drawable/icon" android:banner="@drawable/banner" android:allowBackup="false" android:dataExtractionRules="@xml/no_transfer" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:supportsRtl="true">
     <activity android:name=".Cities" android:label="天气城市" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
+    <activity android:name=".SearchActivity" android:label="影视搜索" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
     <activity android:name=".WatchHub" android:label="影视直达" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
     <activity android:name=".Transfer" android:label="传安装包" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
     <activity android:name=".LauncherSettings" android:label="设置" android:exported="false" android:screenOrientation="landscape" android:theme="@style/QuickTheme"/>
