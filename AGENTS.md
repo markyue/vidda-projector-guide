@@ -64,7 +64,7 @@ python3 tools/vidda_lite.py --help
 python3 -c 'import sys; sys.path.insert(0,"tools"); import deploy as d; print(d.VERSION,d.VERSION_CODE,len(d.manifest()),sorted(d.HISTORY)); d.known_updates()'
 ```
 
-**通过条件**　能看到帮助，最后一条正常结束并显示 `1.3.5 10305 4` 和 `1.0.0`、`1.0.1`、`1.0.2`、`1.1.0`、`1.2.0`、`1.3.0`、`1.3.1`、`1.3.2`、`1.3.3`、`1.3.4`。缺文件、历史清单不符或版本不一致时重新取得同一发行版，不能编辑摘要放行。
+**通过条件**　能看到帮助，最后一条正常结束。显示的版本号、versionCode、包数要**以 GitHub 最新正式版（latest release）的 manifest 为准**（当前最新为 v1.3.5 → `1.3.5 10305 4`，以后有新版本就按新版本，不要死套这个数字），历史列表要包含此前已发布版本。缺文件、历史清单不符或与最新运行版不一致时，重新取得最新正式版的发行包，不能编辑摘要放行。
 
 ## 2. 从未授权设备开始连接
 
