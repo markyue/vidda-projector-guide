@@ -51,7 +51,7 @@
 
 **[Mac 同款 4K 航拍](docs/Wallpaper.md#mac-la)**　选择后优先使用本机已有的同款文件。若需要联网，智能体先征得同意，再从 Apple 取约 560 MB 原片。项目不附带 Apple 视频。只导入你有权在目标设备使用的素材。
 
-[应用图标和来源](docs/Icons.md#常用图标对照) · [时钟字号和字重](docs/Launcher.md#天气和时钟) · [自选视频](docs/Wallpaper.md#选择航拍素材) · [自备直播清单](docs/Live.md#选择频道来源) · [可选播放软件](docs/Apps.md)
+[应用图标和来源](docs/Icons.md#常用图标对照) · [时钟字号和字重](docs/Launcher.md#天气和时钟) · [自选视频](docs/Wallpaper.md#选择航拍素材) · [自备直播清单](docs/Live.md#选择频道来源) · [按运营商查清单（给 AI）](docs/IPTV-Guide.md) · [可选播放软件](docs/Apps.md)
 
 ## 选择安装方式
 
